@@ -30,6 +30,8 @@ data class DatedNote(val text: String, val date: LocalDate)
  *   "stillOpen": [{"text": "…", "date": "2026-11-19"}],
  *   "note": "…", "question": "…",
  *   "summary": "On Monday the deadline moved…",
+ *   "tries": ["Protect one early night midweek."],
+ *   "body": {"finding": "Your most active days were your best ones", "lines": ["Friday to Sunday…"]},
  *   "places": [{"name": "Jakarta Selatan", "days": 212}],
  *   "stats": {"daysKept": 7, "daysWritten": 6, "words": 2310, "averageMood": 3.6},
  *   "previousStats": null, "hadEarlier": false
@@ -47,6 +49,20 @@ data class RecapLetter(
     val question: String = "",
     /** What happened, in time order. Patterns shows it under "The week, in short". */
     val summary: String = "",
+    /** "Something to try": one or two suggestions drawn from the entries. Empty in older letters. */
+    val tries: List<String> = emptyList(),
+    /**
+     * "Your body" in words: [bodyFinding] heads the section, [bodyLines] sit under its
+     * table or charts. Only numbers the phone counted; empty without body data.
+     */
+    val bodyFinding: String = "",
+    val bodyLines: List<String> = emptyList(),
+    /**
+     * Every day the recap's quote draws on. The quote may paraphrase or combine several
+     * days; with more than one, it is credited to the period rather than to a day.
+     * Empty in letters written when the quote was always one entry's words.
+     */
+    val quoteDays: List<LocalDate> = emptyList(),
     val places: List<PlaceDays> = emptyList(),
     val stats: PeriodStats = PeriodStats(0, 0, 0, null),
     /** The period before, as it was when this was written. Null if it had nothing at all. */
@@ -67,6 +83,9 @@ data class RecapLetter(
         .put("note", note)
         .put("question", question)
         .put("summary", summary)
+        .put("tries", JSONArray(tries))
+        .put("body", JSONObject().put("finding", bodyFinding).put("lines", JSONArray(bodyLines)))
+        .put("quoteDays", dates(quoteDays))
         .put("places", JSONArray(places.map { JSONObject().put("name", it.name).put("days", it.days) }))
         .put("stats", stats.toJson())
         .put("previousStats", previousStats?.toJson() ?: JSONObject.NULL)
@@ -83,6 +102,7 @@ data class RecapLetter(
                 return RecapLetter()
             }
             val felt = root.optJSONObject("howYouFelt")
+            val body = root.optJSONObject("body")
             return RecapLetter(
                 howYouFelt = felt?.optString("text")?.trim().orEmpty(),
                 howYouFeltDays = felt?.dates("days").orEmpty(),
@@ -102,6 +122,10 @@ data class RecapLetter(
                 note = root.optString("note").trim(),
                 question = root.optString("question").trim(),
                 summary = root.optString("summary").trim(),
+                tries = root.strings("tries"),
+                bodyFinding = body?.optString("finding")?.trim().orEmpty(),
+                bodyLines = body?.strings("lines").orEmpty(),
+                quoteDays = root.dates("quoteDays").ifEmpty { root.optJSONObject("quote")?.dates("days").orEmpty() },
                 places = root.objects("places").mapNotNull { place ->
                     val name = place.optString("name").trim()
                     val days = place.optInt("days")
@@ -136,6 +160,11 @@ data class RecapLetter(
         private fun JSONObject.objects(name: String): List<JSONObject> {
             val array = optJSONArray(name) ?: return emptyList()
             return (0 until array.length()).mapNotNull { array.optJSONObject(it) }
+        }
+
+        private fun JSONObject.strings(name: String): List<String> {
+            val array = optJSONArray(name) ?: return emptyList()
+            return (0 until array.length()).map { array.optString(it).trim() }.filter { it.isNotEmpty() }
         }
 
         private fun JSONObject.dates(name: String): List<LocalDate> {

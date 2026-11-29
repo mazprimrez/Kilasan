@@ -15,7 +15,8 @@ import java.time.LocalDate
 
 /**
  * Runs the real migrations on a real database, from version 4 with recaps already
- * written in the old layout, through version 6 and its tags table, and checks Room
+ * written in the old layout, through version 6 and its tags table, version 7 and its
+ * cycle and health tables, and version 8 (period days, workouts, the summary so far), and checks Room
  * accepts the result.
  */
 @RunWith(AndroidJUnit4::class)
@@ -96,7 +97,7 @@ class MigrationTest {
             execSQL("INSERT INTO clips (date, filePath, durationMs, createdAt) VALUES (20000, '/x.mp4', 1000, 1)")
             close()
         }
-        helper.runMigrationsAndValidate(FULL, 6, true, *AppDatabase.ALL_MIGRATIONS).close()
+        helper.runMigrationsAndValidate(FULL, 8, true, *AppDatabase.ALL_MIGRATIONS).close()
     }
 
     @Test
@@ -124,6 +125,101 @@ class MigrationTest {
     }
 
     @Test
+    fun version7AddsEmptyCycleAndHealthTablesAndKeepsEveryEntry() {
+        seedVersion4(BODY)
+        helper.runMigrationsAndValidate(BODY, 6, true, AppDatabase.MIGRATION_4_5, AppDatabase.MIGRATION_5_6).close()
+
+        // Validates every table, cycle_days and health_days included, against 7.json.
+        val db = helper.runMigrationsAndValidate(BODY, 7, true, AppDatabase.MIGRATION_6_7)
+
+        db.query("SELECT text FROM entries").use { c ->
+            assertEquals(1, c.count)
+            c.moveToFirst()
+            assertEquals("Coffee before work.", c.getString(0))
+        }
+        for (table in listOf("cycle_days", "health_days")) {
+            db.query("SELECT COUNT(*) FROM $table").use { c ->
+                c.moveToFirst()
+                assertEquals(table, 0, c.getInt(0))
+            }
+        }
+        db.close()
+    }
+
+    @Test
+    fun version8AddsPeriodDaysWorkoutsAndSummariesAndKeepsEveryEntry() {
+        seedVersion4(BODY8)
+        helper.runMigrationsAndValidate(
+            BODY8, 7, true, AppDatabase.MIGRATION_4_5, AppDatabase.MIGRATION_5_6, AppDatabase.MIGRATION_6_7,
+        ).close()
+
+        // Validates every table, period_days, workouts and so_far_summaries included, against 8.json.
+        val db = helper.runMigrationsAndValidate(BODY8, 8, true, AppDatabase.MIGRATION_7_8)
+
+        db.query("SELECT text FROM entries").use { c ->
+            assertEquals(1, c.count)
+            c.moveToFirst()
+            assertEquals("Coffee before work.", c.getString(0))
+        }
+        for (table in listOf("period_days", "health_days", "workouts", "so_far_summaries")) {
+            db.query("SELECT COUNT(*) FROM $table").use { c ->
+                c.moveToFirst()
+                assertEquals(table, 0, c.getInt(0))
+            }
+        }
+        db.query("SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'cycle_days'").use { c ->
+            assertEquals("the old cycle table is gone", 0, c.count)
+        }
+        db.close()
+    }
+
+    @Test
+    fun healthConnectWinsOnItsOwnDaysAndHandMarksStayElsewhere() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val database = Room.inMemoryDatabaseBuilder(context, AppDatabase::class.java).build()
+        val body = BodyRepository(database.bodyDao(), { block -> block() }, now = { 1L })
+        val markedOnly = LocalDate.of(2026, 11, 3)
+        val both = LocalDate.of(2026, 11, 4)
+        val fromHealthConnect = LocalDate.of(2026, 11, 5)
+        try {
+            runBlocking {
+                body.editPeriodDays(mapOf(markedOnly to PeriodFlow.HEAVY, both to null))
+                val replaced = body.replaceFromHealthConnect(
+                    from = markedOnly,
+                    to = fromHealthConnect,
+                    health = emptyList(),
+                    workouts = emptyList(),
+                    periods = mapOf(
+                        both to com.onedayonesecond.health.HcPeriodDay(PeriodFlow.LIGHT, "other-app"),
+                        fromHealthConnect to com.onedayonesecond.health.HcPeriodDay(null, "other-app"),
+                    ),
+                )
+                assertEquals(listOf(both), replaced)
+                val days = body.allPeriodDays().associateBy { it.date }
+                assertEquals(PeriodFlow.HEAVY, days.getValue(markedOnly).flow)
+                assertTrue(days.getValue(markedOnly).markedHere)
+                assertEquals(PeriodSource.HEALTH_CONNECT, days.getValue(both).source)
+                assertEquals(PeriodFlow.LIGHT, days.getValue(both).flow)
+
+                // Marking or unmarking here never changes a day another app wrote.
+                val edit = body.editPeriodDays(mapOf(fromHealthConnect to PeriodFlow.HEAVY), remove = setOf(both, markedOnly))
+                val after = body.allPeriodDays().associateBy { it.date }
+                assertNull(after.getValue(fromHealthConnect).flow)
+                assertEquals(PeriodSource.HEALTH_CONNECT, after.getValue(both).source)
+                assertTrue(markedOnly !in after)
+
+                body.undo(edit)
+                assertTrue(markedOnly in body.allPeriodDays().map { it.date })
+
+                assertEquals(listOf(markedOnly), body.deleteMarkedHere())
+                assertEquals(setOf(both, fromHealthConnect), body.allPeriodDays().map { it.date }.toSet())
+            }
+        } finally {
+            database.close()
+        }
+    }
+
+    @Test
     fun deletingAnEntryDeletesItsTags() {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         val database = Room.inMemoryDatabaseBuilder(context, AppDatabase::class.java).build()
@@ -148,5 +244,7 @@ class MigrationTest {
         const val OPENED = "migration-opened"
         const val FULL = "migration-full"
         const val TAGS = "migration-tags"
+        const val BODY = "migration-body"
+        const val BODY8 = "migration-body-8"
     }
 }

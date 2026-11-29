@@ -1,7 +1,7 @@
 [versions]
-agp = "8.7.3"
-kotlin = "2.1.0"
-ksp = "2.1.0-1.0.29"
+agp = "9.4.1"
+kotlin = "2.2.10"
+ksp = "2.3.6"
 
 coreKtx = "1.15.0"
 lifecycle = "2.8.7"
@@ -11,12 +11,14 @@ navigationCompose = "2.8.5"
 
 camerax = "1.4.1"
 media3 = "1.5.1"
-room = "2.6.1"
+room = "2.8.5"
 work = "2.10.0"
 datastore = "1.1.1"
 playServicesAuth = "21.6.0"
 playServicesLocation = "21.3.0"
 mlkitBarcode = "17.3.0"
+healthConnect = "1.1.0"
+kotlinxSerialization = "1.8.1"
 
 guava = "33.3.1-android"
 junit = "4.13.2"
@@ -75,6 +77,14 @@ play-services-location = { group = "com.google.android.gms", name = "play-servic
 # (about 2.5 MB), so scanning works offline and from the first launch; frames come from
 # the CameraX already used for recording.
 mlkit-barcode-scanning = { group = "com.google.mlkit", name = "barcode-scanning", version.ref = "mlkitBarcode" }
+
+# Health Connect: read-only access to workouts, sleep, steps and period days other apps
+# (Huawei Health through Health Sync, Samsung Health) write there. Opt-in in Settings.
+androidx-health-connect = { group = "androidx.health.connect", name = "connect-client", version.ref = "healthConnect" }
+
+# Not used directly. Navigation pulls in 1.6.3 and Room 2.8's migration tests need 1.8,
+# and since AGP 9 the test classpath must agree with the app's; see app/build.gradle.kts.
+kotlinx-serialization-core = { group = "org.jetbrains.kotlinx", name = "kotlinx-serialization-core", version.ref = "kotlinxSerialization" }
 
 # Media3's Effects API takes Guava ImmutableList directly, so it is declared
 # explicitly rather than relied on as a transitive of media3-common.

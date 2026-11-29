@@ -14,6 +14,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
+import java.time.LocalDate
 import java.io.IOException
 
 private val Context.journalDataStore: DataStore<Preferences> by preferencesDataStore(name = "journal")
@@ -107,6 +108,83 @@ class JournalPrefs(context: Context) {
 
     suspend fun setTaggingStopped(stopped: Boolean) {
         dataStore.edit { it[TAGGING_STOPPED] = stopped }
+    }
+
+    /**
+     * "Cycle in your recap": whether the cycle is shown and analysed (the period row and
+     * cycle line on the day page, Your cycle and mood, the cycle in Recap). Off until
+     * switched on in Settings.
+     */
+    val cycleEnabled: Flow<Boolean> = safeData.map { it[CYCLE_ENABLED] ?: false }
+
+    suspend fun setCycleEnabled(enabled: Boolean) {
+        dataStore.edit { it[CYCLE_ENABLED] = enabled }
+    }
+
+    /** "Use your cycle in letters": whether the letter writer is told each day's phase. Off by default. */
+    val cycleInLetters: Flow<Boolean> = safeData.map { it[CYCLE_IN_LETTERS] ?: false }
+
+    suspend fun setCycleInLetters(enabled: Boolean) {
+        dataStore.edit { it[CYCLE_IN_LETTERS] = enabled }
+    }
+
+    /** "Workout next to your mood": a line icon for the day's longest workout. Off by default. */
+    val workoutIcon: Flow<Boolean> = safeData.map { it[WORKOUT_ICON] ?: false }
+
+    suspend fun setWorkoutIcon(enabled: Boolean) {
+        dataStore.edit { it[WORKOUT_ICON] = enabled }
+    }
+
+    /** "Health line on each day": workout and steps under the cycle line. Off by default. */
+    val healthLine: Flow<Boolean> = safeData.map { it[HEALTH_LINE] ?: false }
+
+    suspend fun setHealthLine(enabled: Boolean) {
+        dataStore.edit { it[HEALTH_LINE] = enabled }
+    }
+
+    /**
+     * The day Health Connect was first allowed, for "Health Connect from June": before it,
+     * movement comes only from the writing. Null until then.
+     */
+    val healthConnectSince: Flow<LocalDate?> = safeData.map { prefs -> prefs[HEALTH_CONNECT_SINCE]?.let(LocalDate::ofEpochDay) }
+
+    suspend fun setHealthConnectSinceIfUnset(date: LocalDate) {
+        dataStore.edit { if (it[HEALTH_CONNECT_SINCE] == null) it[HEALTH_CONNECT_SINCE] = date.toEpochDay() }
+    }
+
+    /**
+     * The days whose hand-marked periods still have to be written to Health Connect,
+     * or null when it is up to date.
+     */
+    val periodPush: Flow<ClosedRange<LocalDate>?> = safeData.map { prefs ->
+        val from = prefs[PERIOD_PUSH_FROM] ?: return@map null
+        val to = prefs[PERIOD_PUSH_TO] ?: return@map null
+        LocalDate.ofEpochDay(from)..LocalDate.ofEpochDay(to)
+    }
+
+    /** Adds [from]..[to] to the days waiting to be written to Health Connect. */
+    suspend fun addPeriodPush(from: LocalDate, to: LocalDate) {
+        dataStore.edit {
+            it[PERIOD_PUSH_FROM] = minOf(it[PERIOD_PUSH_FROM] ?: Long.MAX_VALUE, from.toEpochDay())
+            it[PERIOD_PUSH_TO] = maxOf(it[PERIOD_PUSH_TO] ?: Long.MIN_VALUE, to.toEpochDay())
+        }
+    }
+
+    /** Called once [range] was written; days added meanwhile stay waiting. */
+    suspend fun periodPushDone(range: ClosedRange<LocalDate>) {
+        dataStore.edit {
+            if (it[PERIOD_PUSH_FROM] == range.start.toEpochDay() && it[PERIOD_PUSH_TO] == range.endInclusive.toEpochDay()) {
+                it.remove(PERIOD_PUSH_FROM)
+                it.remove(PERIOD_PUSH_TO)
+            }
+        }
+    }
+
+    /** When Health Connect was last read, in epoch milliseconds. Null before the first read. */
+    val lastHealthSyncAt: Flow<Long?> = safeData.map { it[LAST_HEALTH_SYNC_AT] }
+
+    suspend fun setLastHealthSyncAt(millis: Long) {
+        dataStore.edit { it[LAST_HEALTH_SYNC_AT] = millis }
     }
 
     /** When the last backup to Google Drive finished, in epoch milliseconds. Null before the first. */
@@ -234,6 +312,14 @@ class JournalPrefs(context: Context) {
         private val SHOW_PEOPLE = booleanPreferencesKey("show_people_in_patterns")
         private val TAGGING_STOPPED = booleanPreferencesKey("tagging_stopped")
         private val LAST_BACKUP_AT = longPreferencesKey("last_backup_at")
+        private val CYCLE_ENABLED = booleanPreferencesKey("cycle_enabled")
+        private val CYCLE_IN_LETTERS = booleanPreferencesKey("cycle_in_letters")
+        private val WORKOUT_ICON = booleanPreferencesKey("workout_icon")
+        private val HEALTH_LINE = booleanPreferencesKey("health_line")
+        private val HEALTH_CONNECT_SINCE = longPreferencesKey("health_connect_since")
+        private val PERIOD_PUSH_FROM = longPreferencesKey("period_push_from")
+        private val PERIOD_PUSH_TO = longPreferencesKey("period_push_to")
+        private val LAST_HEALTH_SYNC_AT = longPreferencesKey("last_health_sync_at_v8")
         private const val DRAFT_PREFIX = "thought_draft_"
         private val NAME = stringPreferencesKey("name")
         private val LOCATION_ASKED = booleanPreferencesKey("location_asked")

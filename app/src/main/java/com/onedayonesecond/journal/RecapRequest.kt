@@ -33,17 +33,20 @@ object RecapRequest {
      * @param entries every entry of the period.
      * @param days every day of the period that has anything at all: its mood, place and caption.
      * @param previous the numbers of the period before, or null if there was nothing then.
-     * @param previousThreads what ran across the period before, from its recap, so the
-     * model can say what carried over.
      * @param name what the letter should call the user; blank leaves it to the model.
+     * @param body the period's movement, active calories and (when letters may use it)
+     * cycle in numbers, counted on the phone; null when there is nothing of the body.
+     * Days carry their own workouts, calories, steps and phase either way.
+     * @param cycleInLetters whether the letter may be told the cycle at all.
      */
     fun build(
         period: RecapPeriod,
         entries: List<Entry>,
         days: List<DaySummary>,
         previous: PeriodStats?,
-        previousThreads: List<RecapThread>,
         name: String,
+        body: BodySummary? = null,
+        cycleInLetters: Boolean = false,
         zone: ZoneId = ZoneId.systemDefault(),
     ): JSONObject {
         val limit = maxEntryChars(period)
@@ -79,20 +82,104 @@ object RecapRequest {
                             .put("mood", day.mood?.name ?: JSONObject.NULL)
                             .put("place", day.place ?: JSONObject.NULL)
                             .put("caption", day.caption)
+                            .also { json -> putBody(json, day) }
                     },
                 ),
             )
+            .put("body", body?.let { body(it, cycleInLetters) }?.takeIf { it.length() > 1 } ?: JSONObject.NULL)
             .put("stats", stats(PeriodStats.of(days)))
             .put("previousStats", previous?.let(::stats) ?: JSONObject.NULL)
-            .put(
-                "previousThreads",
-                JSONArray(previousThreads.map { JSONObject().put("title", it.title).put("line", it.line) }),
-            )
     }
 
     private val TIME: DateTimeFormatter = DateTimeFormatter.ofPattern("HH:mm", Locale.ROOT)
 
     private fun weekday(date: LocalDate) = date.dayOfWeek.getDisplayName(TextStyle.FULL, Locale.ENGLISH)
+
+    /**
+     * A day's movement, active calories, steps and phase, only the ones it has, so a day
+     * without any looks exactly as it did before these existed. Never the period history.
+     */
+    private fun putBody(json: JSONObject, day: DaySummary) {
+        if (day.moved.isNotEmpty()) {
+            json.put(
+                "workouts",
+                JSONArray(
+                    day.moved.map {
+                        JSONObject()
+                            .put("activity", it.name)
+                            .put("minutes", it.minutes ?: JSONObject.NULL)
+                            .put("source", if (it.source == MoveSource.HEALTH_CONNECT) "health_connect" else "writing")
+                    },
+                ),
+            )
+        }
+        day.activeKcal?.let { json.put("activeKcal", it) }
+        day.steps?.let { json.put("steps", it) }
+        day.cycle?.let { json.put("phase", it.detail).put("cycleDay", it.cycleDay) }
+    }
+
+    /** The phone's numbers for "Your body". The letter may use only these. */
+    fun body(body: BodySummary, cycleInLetters: Boolean): JSONObject {
+        val usual = body.usual
+        val json = JSONObject()
+        usual?.let { json.put("usualMood", JSONObject().put("average", tenth(it.average)).put("mood", it.mood.name).put("days", it.days)) }
+        if (body.movedDays > 0) {
+            json.put(
+                "moved",
+                JSONObject()
+                    .put("days", body.movedDays)
+                    .put("fromHealthConnect", body.fromHealthConnect)
+                    .put("onlyInWriting", body.onlyInWriting)
+                    .put("healthConnectSince", body.healthConnectSince?.toString() ?: JSONObject.NULL),
+            )
+            json.put("movedVsOther", JSONArray(body.movedVsOther.map { group(it, usual) }))
+            json.put(
+                "activities",
+                JSONArray(
+                    body.activities.map {
+                        JSONObject().put("activity", it.name).put("days", it.days).put("source", it.source.name.lowercase())
+                    },
+                ),
+            )
+        }
+        if (body.kcalGroups.isNotEmpty()) json.put("activeKcal", JSONArray(body.kcalGroups.map { group(it, usual) }))
+        if (cycleInLetters && body.hasCycle) {
+            json.put(
+                "cycle",
+                JSONObject()
+                    .put("completeCycles", body.completeCycles)
+                    .put(
+                        "phases",
+                        JSONArray(
+                            body.phases.map { phase ->
+                                JSONObject()
+                                    .put("phase", phase.row.name)
+                                    .put("days", phase.moodDays)
+                                    .put("averageMood", phase.average?.let { tenth(it.average) } ?: JSONObject.NULL)
+                                    .put("mood", phase.average?.mood?.name ?: JSONObject.NULL)
+                                    .put("relative", relative(phase.average, usual) ?: JSONObject.NULL)
+                                    .put("tooFew", phase.average == null)
+                                    .put("movedDays", phase.movedDays)
+                            },
+                        ),
+                    ),
+            )
+        }
+        return json
+    }
+
+    private fun group(group: MoodGroup, usual: MoodAverage?): JSONObject = JSONObject()
+        .put("label", group.label)
+        .put("days", group.count)
+        .put("averageMood", group.average?.let { tenth(it.average) } ?: JSONObject.NULL)
+        .put("mood", group.average?.mood?.name ?: JSONObject.NULL)
+        .put("relative", relative(group.average, usual) ?: JSONObject.NULL)
+        .put("tooFew", group.average == null)
+
+    private fun relative(average: MoodAverage?, usual: MoodAverage?): String? =
+        if (average == null || usual == null) null else MoodWords.relative(average.average, usual.average)
+
+    private fun tenth(value: Double): Double = Math.round(value * 10) / 10.0
 
     private fun stats(stats: PeriodStats): JSONObject = JSONObject()
         .put("daysKept", stats.daysKept)
@@ -106,6 +193,8 @@ object RecapRequest {
         val quote: String,
         val quoteDate: LocalDate?,
         val letter: RecapLetter,
+        /** Every day the quote draws on; it may be a paraphrase of several. */
+        val quoteDays: List<LocalDate> = emptyList(),
     )
 
     /**
@@ -136,6 +225,9 @@ object RecapRequest {
             quote = quote?.optString("text")?.trim().orEmpty(),
             quoteDate = runCatching { LocalDate.parse(quote?.optString("date")) }.getOrNull(),
             letter = RecapLetter.decode(stored.toString()),
+            quoteDays = quote?.optJSONArray("days")?.let { days ->
+                (0 until days.length()).mapNotNull { runCatching { LocalDate.parse(days.optString(it)) }.getOrNull() }
+            }.orEmpty(),
         )
     }
 }

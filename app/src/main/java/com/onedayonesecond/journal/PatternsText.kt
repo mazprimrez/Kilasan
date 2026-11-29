@@ -8,7 +8,7 @@ import java.time.format.TextStyle
 import java.util.Locale
 
 /**
- * How Patterns writes its dates. One place, so the navigator, the counted line and the
+ * How the Recap screen writes its dates. One place, so the navigator, the counted line and the
  * comparisons always agree: "9–15 November 2026", "1–16 November 2026",
  * "January–16 November 2026".
  */
@@ -61,8 +61,12 @@ object PatternsLabels {
     }
 
     /** "You, Saturday 14 November". */
-    fun quoteSource(date: LocalDate): String =
-        "You, ${date.dayOfWeek.getDisplayName(TextStyle.FULL, locale)} ${day(date)}"
+    fun quoteSource(date: LocalDate, days: List<LocalDate> = emptyList(), period: RecapPeriod? = null): String =
+        if (period != null && days.distinct().size > 1) {
+            RecapLabels.quoteSource(period, date, days)
+        } else {
+            "You, ${date.dayOfWeek.getDisplayName(TextStyle.FULL, locale)} ${day(date)}"
+        }
 
     /** "The week in short", "November so far, in short", "The year so far, in short", "2025, in short". */
     fun inShort(period: RecapPeriod, span: DateSpan): String {
@@ -90,19 +94,20 @@ object PatternsLabels {
 }
 
 /**
- * Every sentence and heading on a Patterns screen, chosen from templates by the numbers.
+ * Every sentence and heading the Recap screen counts, chosen from templates by the numbers.
  * The model writes none of them. A heading states the finding; it is only as strong as
  * the numbers: moods are always averages, and nothing claims that one thing caused
- * another. Wording follows the Patterns boards of the Kilasan design canvas.
+ * another. Wording follows the Recap boards of the Kilasan design canvas.
  */
 object PatternsWords {
 
     const val NOT_PROOF = "Showing up on the same day isn't proof that one caused the other."
 
-    fun footer(period: RecapPeriod): String = when (period) {
-        is RecapPeriod.Week -> "A week is short: patterns here are single days, not habits. The month view shows what repeats."
-        is RecapPeriod.Month -> "Patterns need at least 2 days to show. Counts update when you edit an entry."
-        is RecapPeriod.Year -> "Patterns are counts from your own entries, not conclusions about you."
+    /** The one footer at the end of a recap. */
+    fun footer(period: RecapPeriod): String {
+        val main = "Counted on your phone from your entries and Health Connect. Things that happen on the same day " +
+            "don't prove one caused the other. A reflection, not therapy."
+        return if (period is RecapPeriod.Week) "$main A week is short: these are single days, not habits." else main
     }
 
     fun mood(mood: Mood): String = mood.label.lowercase()
@@ -145,17 +150,46 @@ object PatternsWords {
     fun counted(p: Patterns): String =
         "${PatternsLabels.from(p.span)}: ${days(p.daysWithEntries)} with entries, ${entries(p.entryCount)}. Counted on your phone."
 
-    /** Under "Patterns show up after a few days". */
-    fun empty(p: Patterns): String {
-        val stillGoing = p.span.end != p.period.end
-        val count = if (p.daysWithEntries == 0) {
-            "Nothing written ${if (stillGoing) "yet " else ""}this ${p.period.noun}."
-        } else if (stillGoing) {
-            "You have ${days(p.daysWithEntries)} with entries so far this ${p.period.noun}."
-        } else {
-            "This ${p.period.noun} has ${days(p.daysWithEntries)} with entries."
+    private fun monthName(period: RecapPeriod) = PatternsLabels.monthName(period.start.monthValue)
+
+    /** What the recap is called in a sentence: "this week's recap", "Your November recap", "Your 2026 recap". */
+    private fun recapName(period: RecapPeriod): String = when (period) {
+        is RecapPeriod.Week -> "Your recap for this week"
+        is RecapPeriod.Month -> "Your ${monthName(period)} recap"
+        is RecapPeriod.Year -> "Your ${period.year} recap"
+    }
+
+    /** "Your November recap arrives on 1 December", "Your recap for this week arrives on Monday". */
+    fun arrives(period: RecapPeriod): String {
+        val day = RecapRules.arrives(period)
+        val on = if (period is RecapPeriod.Week) PatternsLabels.weekday(day.dayOfWeek) else PatternsLabels.day(day)
+        return "${recapName(period)} arrives on $on"
+    }
+
+    /** The line under [arrives]. */
+    fun arrivesLine(period: RecapPeriod): String {
+        val brings = when (period) {
+            is RecapPeriod.Week -> "It brings your letter, your week day by day, your body and when you wrote."
+            is RecapPeriod.Month -> "It brings your letter, mood, topics, your body, people and places for the whole month."
+            is RecapPeriod.Year -> "It brings your letter, mood, topics, your body, people and places for the whole year."
         }
-        return "$count Keep adding seconds and entries; topics, habits and people appear once something comes up on 2 or more days."
+        return "$brings Until then, this summary updates as you write."
+    }
+
+    /** While "… so far, in short" has not been written yet. */
+    const val SO_FAR_PENDING = "Your summary so far is written once a day while you keep writing. It shows here once it's ready."
+
+    /** The empty state's heading: "Your December recap starts after a few days". */
+    fun emptyHeading(period: RecapPeriod): String = "${recapName(period)} starts after a few days"
+
+    /** Under [emptyHeading]. */
+    fun empty(p: Patterns): String {
+        val noun = p.period.noun
+        val count = if (p.daysWithEntries == 0) "Nothing written yet this $noun." else "You have ${days(p.daysWithEntries)} so far this $noun."
+        val arrives = RecapRules.arrives(p.period)
+        val on = if (p.period is RecapPeriod.Week) PatternsLabels.weekday(arrives.dayOfWeek) else PatternsLabels.day(arrives)
+        return "$count Keep adding seconds and entries: topics, people and your body show up once something " +
+            "comes up on 2 or more days. The letter arrives on $on."
     }
 
     /**
@@ -181,15 +215,13 @@ object PatternsWords {
     }
 
     fun glance(p: Patterns): Section {
-        // The busiest topic and habit whose days can be named as a run.
-        val topic = p.topics.firstOrNull { dayRun(it.days) != null }
-        val habit = p.habits.map { it.tag }.firstOrNull { dayRun(it.days) != null }
-        val parts = listOfNotNull(topic, habit).distinctBy { it.name }.mapNotNull { tag ->
+        // The two busiest topics whose days can be named as a run.
+        val parts = p.topics.filter { dayRun(it.days) != null }.take(2).mapNotNull { tag ->
             dayRun(tag.days)?.let { run -> tag to run }
         }
         val heading = when {
             parts.isEmpty() -> {
-                val top = (p.topics + p.habits.map { it.tag } + p.people).maxByOrNull { it.count }
+                val top = (p.topics + p.people).maxByOrNull { it.count }
                 top?.let { "${it.name} came up on ${it.count} of ${days(p.span.length)}" } ?: "Nothing came up twice yet"
             }
             else -> parts.mapIndexed { i, (tag, run) -> "${if (i == 0) tag.name else inline(tag.name)} $run" }.joinToString(", ")
@@ -214,12 +246,7 @@ object PatternsWords {
             heading = "Your mood dipped from ${weekday(high.key)} to ${weekday(low.key)}"
             label = "Mood · from ${mood(high.value)} on ${weekday(high.key)} to ${mood(low.value)} on ${weekday(low.key)}."
         }
-        val habit = p.habits.firstOrNull { it.onHabitDays != null && it.otherDays != null }
-        val sentence = habit?.let {
-            "Your average mood on ${inline(it.tag.name)} days was ${mood(it.onHabitDays!!.mood)}, " +
-                "and ${mood(it.otherDays!!.mood)} on the other days."
-        }
-        return Section(heading, label, sentence, habit?.let { NOT_PROOF })
+        return Section(heading, label)
     }
 
     fun topics(p: Patterns): Section {
@@ -301,32 +328,6 @@ object PatternsWords {
             ).takeIf { it.isNotEmpty() }?.joinToString(", ")?.let { "$it; your usual is ${mood(u.mood)}." }
         }
         return Section(heading, "Mood and topics · your average mood on the days each topic came up.", sentence, footnote)
-    }
-
-    fun habits(p: Patterns): Section {
-        val habit = p.habits.firstOrNull()
-        val year = p.period is RecapPeriod.Year
-        val label = when {
-            year && habit != null -> "Habits · ${inline(habit.tag.name)} days per month."
-            else -> "Habits · found in your entries when you mention them."
-        }
-        if (habit == null) return Section("No habit came up twice yet", label)
-        val name = habit.tag.name
-        val on = habit.onHabitDays
-        val other = habit.otherDays
-        val heading = when {
-            on == null || other == null -> "$name on ${days(habit.tag.count)}"
-            on.mood.score > other.mood.score -> "$name days felt better"
-            on.mood.score < other.mood.score -> "$name days felt harder"
-            else -> "$name days felt about the same as other days"
-        }
-        val sentence = if (year) {
-            "${days(habit.tag.count).replace("day", "${inline(name)} day")} so far."
-        } else {
-            weekdays(habit.tag.byWeekday)
-        }
-        val footnote = if (on != null && other != null) "A pattern in your entries, not proof that one caused the other." else null
-        return Section(heading, label, sentence, footnote)
     }
 
     fun people(p: Patterns): Section {
@@ -426,9 +427,9 @@ object PatternsWords {
         DayPart.NIGHT -> "at night"
     }
 
-    /** Topics and habits against the same days of last week: "Gym went up from 2 to 3 days." */
+    /** Topics against the same days of last week: "Work went up from 2 to 3 days." */
     fun sinceLastLines(p: Patterns): List<SinceLast.Line> {
-        val tags = (p.habits.map { it.tag } + p.topics).distinctBy { it.name.lowercase() }
+        val tags = p.topics
         fun line(t: TagCount): SinceLast.Line = when {
             t.count > t.previousDays -> SinceLast.Line(Direction.UP, "${t.name} went up from ${t.previousDays} to ${days(t.count)}.")
             t.count < t.previousDays -> SinceLast.Line(Direction.DOWN, "${t.name} went down from ${t.previousDays} to ${days(t.count)}.")
@@ -440,12 +441,14 @@ object PatternsWords {
         return (ups + same + downs).take(4).map(::line)
     }
 
-    fun sinceLast(p: Patterns): Section {
-        val tags = (p.habits.map { it.tag } + p.topics).distinctBy { it.name.lowercase() }
+    /** [movedUp]: days moved went up too, so "Moving" leads the list ("Moving, work and family went up"). */
+    fun sinceLast(p: Patterns, movedUp: Boolean = false): Section {
+        val tags = p.topics
         val ups = tags.filter { it.count > it.previousDays }.sortedByDescending { it.count - it.previousDays }.take(2)
         val downs = tags.filter { it.count < it.previousDays }.sortedByDescending { it.previousDays - it.count }.take(2)
         fun list(t: List<TagCount>) = names(t.mapIndexed { i, tag -> if (i == 0) tag.name else inline(tag.name) })
         val heading = when {
+            movedUp -> "${names(listOf("Moving") + ups.map { inline(it.name) })} went up"
             ups.isNotEmpty() -> "${list(ups)} went up"
             downs.isNotEmpty() -> "${list(downs)} went down"
             else -> "About the same as last week"
@@ -477,17 +480,6 @@ object PatternsWords {
             else -> "${names(top.take(3).map { "“${it.word}”" })} were your words of the $noun"
         }
         return Section(heading, "Words · small words like “yang” and “the” are left out.")
-    }
-
-    /** The one sentence of the Patterns chapter at the end of a letter. */
-    fun chapter(p: Patterns?): String {
-        if (p == null || !p.hasEnough) return "Patterns show up after a few days."
-        val top = PatternsCalculator.tiedTop(p.topics) { it.count }
-        return when {
-            top.size == 1 -> "${top[0].name} came up most, on ${top[0].count} of your ${days(p.daysWithEntries)} with entries."
-            top.size > 1 -> "${names(top.take(3).map { it.name })} came up most, on ${days(top[0].count)} each."
-            else -> summary(p)
-        }
     }
 
     /** What a screen reader hears for a list of bars: "Work, 9 days. Family, 6 days." */

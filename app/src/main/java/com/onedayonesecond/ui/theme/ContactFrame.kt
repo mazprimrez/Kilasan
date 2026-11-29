@@ -38,6 +38,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
@@ -86,6 +87,10 @@ fun ContactFrame(
     selected: Boolean = false,
     mood: Mood? = null,
     marked: Boolean = false,
+    /** The day's longest workout, drawn top left. Its words belong in [label] or [stateLabel]. */
+    workout: androidx.compose.ui.graphics.vector.ImageVector? = null,
+    /** A period day (a filled drop) or an expected one (a dashed drop), top right. Said in [stateLabel]. */
+    period: PeriodMark = PeriodMark.NONE,
     frameHeight: Dp? = null,
     small: Boolean = false,
     onClick: (() -> Unit)? = null,
@@ -197,6 +202,32 @@ fun ContactFrame(
             } else if (marked) {
                 Box(Modifier.align(Alignment.Center).size(6.dp).clip(CircleShape).background(Palette.Rose))
             }
+            if (period != PeriodMark.NONE) {
+                Box(
+                    Modifier
+                        .align(Alignment.TopEnd)
+                        .padding(if (today) 3.dp else 1.dp)
+                        .size(if (small) 14.dp else 18.dp)
+                        .clip(CircleShape)
+                        .background(Palette.Paper.copy(alpha = 0.94f)),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    DropMark(expected = period == PeriodMark.EXPECTED, size = if (small) 10.dp else 13.dp)
+                }
+            }
+            if (workout != null && kind != FrameKind.Future) {
+                Box(
+                    Modifier
+                        .align(Alignment.TopStart)
+                        .padding(if (today) 3.dp else 1.dp)
+                        .size(if (small) 16.dp else 20.dp)
+                        .clip(CircleShape)
+                        .background(Palette.Paper.copy(alpha = 0.94f)),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(workout, contentDescription = null, tint = Palette.Rose, modifier = Modifier.size(if (small) 12.dp else 15.dp))
+                }
+            }
         }
         if (number != null) {
             Text(
@@ -207,6 +238,35 @@ fun ContactFrame(
                 maxLines = 1,
                 modifier = Modifier.height(16.dp).padding(top = 1.dp),
             )
+        }
+    }
+}
+
+/** Whether a day is a period day, on the calendar. */
+enum class PeriodMark { NONE, LOGGED, EXPECTED }
+
+private val DropNodes = androidx.compose.ui.graphics.vector.PathParser()
+    .parsePathString("M12 3.5c-2.8 3.6-6 7.3-6 10.5a6 6 0 0 0 12 0c0-3.2-3.2-6.9-6-10.5z")
+
+/** The period drop: filled Rose for a logged day, a dashed outline for an expected one. */
+@Composable
+fun DropMark(expected: Boolean, size: Dp, modifier: Modifier = Modifier) {
+    androidx.compose.foundation.Canvas(modifier.size(size)) {
+        val path = DropNodes.toPath()
+        val scale = this.size.minDimension / 24f
+        scale(scale, scale, pivot = Offset.Zero) {
+            if (expected) {
+                drawPath(
+                    path,
+                    Palette.Rose,
+                    style = Stroke(
+                        width = 1.8f,
+                        pathEffect = PathEffect.dashPathEffect(floatArrayOf(2.6f, 2.2f)),
+                    ),
+                )
+            } else {
+                drawPath(path, Palette.Rose)
+            }
         }
     }
 }

@@ -14,7 +14,11 @@ import com.onedayonesecond.data.ClipEntity
 import com.onedayonesecond.data.Mood
 import com.onedayonesecond.data.Recap
 import com.onedayonesecond.data.RecapFailure
+import com.onedayonesecond.journal.BodyData
+import com.onedayonesecond.journal.BodySummary
+import com.onedayonesecond.journal.EntryTagger
 import com.onedayonesecond.journal.Patterns
+import com.onedayonesecond.journal.PatternsCalculator
 import com.onedayonesecond.journal.RecapContent
 import com.onedayonesecond.journal.RecapGenerator
 import com.onedayonesecond.journal.RecapLabels
@@ -23,9 +27,11 @@ import com.onedayonesecond.journal.RecapPeriod
 import com.onedayonesecond.journal.RecapRules
 import com.onedayonesecond.journal.RecapSource
 import com.onedayonesecond.ui.nav.Routes
-import com.onedayonesecond.ui.patterns.observePatterns
 import com.onedayonesecond.ui.theme.MessageAction
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
@@ -75,8 +81,27 @@ data class RecapUiState(
     val staleness: RecapSource.Staleness? = null,
     /** Whether "Write this recap again" can be offered at all. */
     val canRewrite: Boolean = false,
-    /** The period's Patterns, counted now, for the chapter at the end of the letter. */
+    /** The period's counts (topics, mood, people, when, places, words), counted now on the phone. */
     val patterns: Patterns? = null,
+    /** "Your body", counted now; null without movement, active calories or cycle. */
+    val body: RecapBody? = null,
+    /** "… so far, in short" while the period is still going, once it has been written. */
+    val soFar: String? = null,
+    /** Whether the period is still going: then only the summary and when the recap arrives. */
+    val inProgress: Boolean = false,
+    /** Entries still waiting to be tagged, so the page can say its counts may still grow. */
+    val tagging: EntryTagger.Progress? = null,
+    /** "Workout next to your mood": the icons on the week's frames. */
+    val workoutIcons: Boolean = false,
+)
+
+/** "Your body" and what it is compared with. */
+data class RecapBody(
+    val summary: BodySummary,
+    /** The first period start known, for "Cycle from 3 August". */
+    val cycleFrom: LocalDate?,
+    /** Days moved the week before, for "Since last week"; null for a month or a year. */
+    val previousMovedDays: Int?,
 )
 
 @UnstableApi
@@ -89,12 +114,15 @@ class RecapViewModel(
     val period: RecapPeriod = RecapPeriod.parse(savedStateHandle.get<String>(Routes.ARG_KEY).orEmpty())
         ?: RecapPeriod.weekOf(LocalDate.now())
 
+    private val today: LocalDate = LocalDate.now()
+    private val inProgress = !today.isAfter(period.end) && !today.isBefore(period.start)
+
     private data class Days(
         val clips: Map<LocalDate, ClipEntity>,
         val moods: Map<LocalDate, Mood>,
         val daysWritten: Int,
-        val sourceHash: String,
-        val entryCount: Int,
+        val entries: List<com.onedayonesecond.data.Entry>,
+        val metaMoods: Map<LocalDate, Mood?>,
     )
 
     private val days = combine(
@@ -106,10 +134,52 @@ class RecapViewModel(
             clips = clips.filter { it.file.exists() }.associateBy { it.date },
             moods = metas.mapNotNull { meta -> meta.mood?.let { meta.date to it } }.toMap(),
             daysWritten = entries.map { it.date }.distinct().size,
-            sourceHash = RecapSource.hash(entries, metas.associate { it.date to it.mood }),
-            entryCount = entries.size,
+            entries = entries,
+            metaMoods = metas.associate { it.date to it.mood },
         )
     }
+
+    /** From the week before to the end of the span: the activities named in the writing, and the body data. */
+    private val bodyFrom = period.previous().start
+    private val spanEnd = minOf(period.end, today)
+
+    private val writing: Flow<Map<LocalDate, List<String>>> = combine(
+        container.journal.observeEntriesBetween(bodyFrom, spanEnd),
+        container.journal.observeTagsBetween(bodyFrom, spanEnd),
+    ) { entries, tags ->
+        PatternsCalculator.activitiesByDay(PatternsCalculator.validDayTags(entries, tags))
+    }
+
+    private val bodyInputs = combine(
+        container.bodySource.observe(bodyFrom, spanEnd, today),
+        writing,
+        days,
+    ) { data, writing, days -> body(data, writing, days.moods) to data }.flowOn(Dispatchers.Default)
+
+    private fun body(data: BodyData, writing: Map<LocalDate, List<String>>, moods: Map<LocalDate, Mood>): RecapBody? {
+        if (inProgress) return null
+        val span = dates(period.start, spanEnd)
+        val summary = data.summary(span, moods, writing, today).takeIf { !it.isEmpty } ?: return null
+        val previous = period.previous()
+        return RecapBody(
+            summary = summary,
+            cycleFrom = data.cycle.periods.firstOrNull()?.start,
+            previousMovedDays = if (period is RecapPeriod.Week) {
+                data.moved(dates(previous.start, previous.end), writing).size
+            } else {
+                null
+            },
+        )
+    }
+
+    private fun dates(start: LocalDate, end: LocalDate): List<LocalDate> =
+        generateSequence(start) { it.plusDays(1) }.takeWhile { !it.isAfter(end) }.toList()
+
+    private val extras = combine(
+        container.summarySoFar.observe(period),
+        container.entryTagger.progress(),
+        container.journalPrefs.workoutIcon,
+    ) { soFar, tagging, icons -> Triple(soFar, tagging, icons) }
 
     private val writingState = combine(
         container.recapGenerator.writing,
@@ -117,21 +187,28 @@ class RecapViewModel(
         container.journalPrefs.recapFailures,
     ) { writing, rewriteFailures, failures -> Triple(writing, rewriteFailures[period.key], failures[period.key]) }
 
-    val state: StateFlow<RecapUiState> = combine(
-        days,
+    private val letterState = combine(
         container.journal.observeRecap(period.key),
         writingState,
         container.journalPrefs.name,
-        container.observePatterns(period, LocalDate.now()),
-    ) { days, recap, (writing, rewriteFailure, failure), name, patterns ->
-        val inProgress = period.key in writing
+    ) { recap, writing, name -> Triple(recap, writing, name) }
+
+    val state: StateFlow<RecapUiState> = combine(
+        days,
+        letterState,
+        container.observePatterns(period, today),
+        bodyInputs,
+        extras,
+    ) { days, (recap, writingTriple, name), patterns, (body, bodyData), (soFar, tagging, icons) ->
+        val (writing, rewriteFailure, failure) = writingTriple
+        val isWriting = period.key in writing
         val status = when {
             recap != null -> RecapStatus.Ready(
                 recap,
                 letter = if (recap.schemaVersion >= Recap.LAYOUT_V2) RecapLetter.decode(recap.json) else null,
                 content = if (recap.schemaVersion < Recap.LAYOUT_V2) RecapContent.decode(recap.json) else null,
             )
-            inProgress -> RecapStatus.Writing
+            isWriting -> RecapStatus.Writing
             // Said first, even for a period still under way: it is the one thing the
             // user can do something about.
             !RecapRules.hasEnough(days.daysWritten) -> RecapStatus.NotEnough(days.daysWritten)
@@ -140,22 +217,36 @@ class RecapViewModel(
             !container.recapGenerator.isConfigured -> RecapStatus.NotSetUp
             else -> RecapStatus.Missing(failure)
         }
-        val staleness = recap?.takeIf { it.schemaVersion >= Recap.LAYOUT_V2 && it.sourceHash.isNotEmpty() }
-            ?.takeIf { it.sourceHash != days.sourceHash }
-            ?.let { RecapSource.Staleness(added = (days.entryCount - it.entryCount).coerceAtLeast(0)) }
+        // Period days count too when the cycle is on: marking one makes the letter out of date.
+        val periods = if (bodyData.switches.cycleEnabled) {
+            RecapSource.periodsOf(bodyData.cycle.flows, period.start, period.end)
+        } else {
+            emptyMap()
+        }
+        val staleness = recap?.let { RecapSource.staleness(it, days.entries, days.metaMoods, periods) }
         RecapUiState(
             period = period,
             status = status,
             clips = days.clips,
             moods = days.moods,
             name = name,
-            rewriting = recap != null && inProgress,
-            rewriteFailure = if (recap != null && !inProgress) rewriteFailure?.let(::reason) else null,
+            rewriting = recap != null && isWriting,
+            rewriteFailure = if (recap != null && !isWriting) rewriteFailure?.let(::reason) else null,
             staleness = staleness,
             canRewrite = recap != null && container.recapGenerator.isConfigured,
             patterns = patterns,
+            body = body,
+            soFar = soFar?.text,
+            inProgress = this.inProgress,
+            tagging = tagging.takeIf { container.entryTagger.isConfigured },
+            workoutIcons = icons,
+            today = today,
         )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), RecapUiState(period))
+
+    init {
+        if (inProgress) container.appScope.launch { container.summarySoFar.refreshIfDue(period, today) }
+    }
 
     /** "Write the letter now". Runs on the app's scope, so leaving the page does not stop it. */
     fun writeNow() {

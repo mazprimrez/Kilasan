@@ -1,4 +1,4 @@
-package com.onedayonesecond.ui.patterns
+package com.onedayonesecond.ui.recaps
 
 import androidx.media3.common.util.UnstableApi
 import com.onedayonesecond.AppContainer
@@ -14,9 +14,9 @@ import kotlinx.coroutines.flow.flowOn
 import java.time.LocalDate
 
 /**
- * A period's Patterns, worked out again whenever its entries, moods, places or tags
+ * A period's counts for the Recap screen, worked out again whenever its entries, moods, places or tags
  * change, or the people switch in Settings is flipped. Null for a period not begun.
- * Shared by the Patterns screen and the Patterns chapter of a letter, so they agree.
+ * The Recap screen's topics, mood, people, when, places and words all come from here.
  */
 @UnstableApi
 fun AppContainer.observePatterns(period: RecapPeriod, today: LocalDate): Flow<Patterns?> {

@@ -198,7 +198,7 @@ private fun Choose(state: BackfillUiState, viewModel: RecapBackfillViewModel) {
         plan.thisYear?.let { year ->
             CheckRow(
                 title = "Also write ${year.year} so far",
-                subtitle = "The full year's letter still comes on 31 December.",
+                subtitle = "The full year's letter still comes on 1 January.",
                 checked = state.includeThisYear,
                 onChange = viewModel::setIncludeThisYear,
             )

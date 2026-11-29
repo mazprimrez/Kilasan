@@ -95,7 +95,7 @@ import java.util.Locale
 fun RecapsScreen(
     onOpenRecap: (RecapPeriod) -> Unit,
     onOpenPixels: (Int) -> Unit,
-    onOpenPatterns: (RecapPeriod) -> Unit,
+    onOpenCycle: () -> Unit,
     onSettings: () -> Unit,
     viewModel: RecapsViewModel = viewModel(factory = RecapsViewModel.Factory),
 ) {
@@ -120,10 +120,7 @@ fun RecapsScreen(
                 state = state,
                 onOpenRecap = onOpenRecap,
                 onOpenPixels = { onOpenPixels(year) },
-                onOpenPatterns = {
-                    // This year opens on the week under way; an earlier one on the whole year.
-                    onOpenPatterns(if (year == state.today.year) RecapPeriod.weekOf(state.today) else RecapPeriod.Year(year))
-                },
+                onOpenCycle = onOpenCycle,
             )
         }
     }
@@ -177,7 +174,7 @@ private fun YearPage(
     state: RecapsUiState,
     onOpenRecap: (RecapPeriod) -> Unit,
     onOpenPixels: () -> Unit,
-    onOpenPatterns: () -> Unit,
+    onOpenCycle: () -> Unit,
 ) {
     val today = state.today
     val yearPeriod = RecapPeriod.Year(year)
@@ -216,21 +213,31 @@ private fun YearPage(
             Icon(LineIcons.ChevronRight, contentDescription = null, tint = Palette.Muted, modifier = Modifier.size(20.dp))
         }
 
-        Row(
-            Modifier
-                .fillMaxWidth()
-                .clip(Corners.Chip)
-                .clickable(role = Role.Button, onClick = onOpenPatterns)
-                .defaultMinSize(minHeight = 56.dp)
-                .padding(horizontal = 4.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            PatternsGlyph()
-            Column(Modifier.weight(1f).padding(start = 12.dp)) {
-                Text("Patterns", style = AppType.Body, color = Palette.Ink)
-                Text("What you wrote about, when, and how those days felt", style = AppType.Meta, color = Palette.Muted)
+        // Only with cycle data: how each phase felt, across the complete cycles.
+        if (state.cycles > 0) {
+            Hairline()
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .clip(Corners.Chip)
+                    .clickable(role = Role.Button, onClick = onOpenCycle)
+                    .defaultMinSize(minHeight = 56.dp)
+                    .padding(horizontal = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Box(Modifier.width(PixelGlyphWidth), contentAlignment = Alignment.Center) {
+                    Icon(LineIcons.Drop, contentDescription = null, tint = Palette.Rose, modifier = Modifier.size(20.dp))
+                }
+                Column(Modifier.weight(1f).padding(start = 12.dp)) {
+                    Text("Your cycle and mood", style = AppType.Body, color = Palette.Ink)
+                    Text(
+                        "How each phase felt, across ${state.cycles} cycle${if (state.cycles == 1) "" else "s"}",
+                        style = AppType.Meta,
+                        color = Palette.Muted,
+                    )
+                }
+                Icon(LineIcons.ChevronRight, contentDescription = null, tint = Palette.Muted, modifier = Modifier.size(20.dp))
             }
-            Icon(LineIcons.ChevronRight, contentDescription = null, tint = Palette.Muted, modifier = Modifier.size(20.dp))
         }
 
         // The newest month is laid open: its weeks are what there is to read most often.
@@ -313,21 +320,6 @@ private fun YearLetter(recap: Recap?, year: Int, kept: Int, isThisYear: Boolean,
 /** Six 6 dp squares with 2 dp between: the width of [PixelGlyph]. */
 private val PixelGlyphWidth = 46.dp
 
-/** Three little bars, the tallest in Rose: Patterns, in miniature. Decorative. */
-@Composable
-private fun PatternsGlyph() {
-    Row(
-        // As wide as the pixel glyph above it, so the two rows line up.
-        Modifier.width(PixelGlyphWidth).height(18.dp),
-        horizontalArrangement = Arrangement.spacedBy(4.dp),
-        verticalAlignment = Alignment.Bottom,
-    ) {
-        listOf(0.55f to Palette.BlushDeep, 1f to Palette.Rose, 0.75f to Palette.BlushDeep).forEach { (h, c) ->
-            Box(Modifier.weight(1f).fillMaxHeight(h).clip(RoundedCornerShape(1.dp)).background(c))
-        }
-    }
-}
-
 /** A dozen little squares in the mood colours: the year in pixels, in miniature. Decorative. */
 @Composable
 private fun PixelGlyph() {
@@ -376,7 +368,7 @@ private fun WeekRow(week: RecapPeriod.Week, state: RecapsUiState, onClick: () ->
             .padding(vertical = 4.dp)
             .clearAndSetSemantics {
                 contentDescription = if (underWay) {
-                    "Weekly recap for ${RecapLabels.short(week)} arrives on Sunday, $kept of 7 days kept so far"
+                    "Weekly recap for ${RecapLabels.short(week)} arrives on Monday, $kept of 7 days kept so far"
                 } else {
                     "Weekly recap, ${RecapLabels.short(week)}, $kept of 7 days kept"
                 }
@@ -393,7 +385,7 @@ private fun WeekRow(week: RecapPeriod.Week, state: RecapsUiState, onClick: () ->
         }
         Spacer(Modifier.weight(1f))
         Text(
-            if (underWay) "Sunday" else "Read",
+            if (underWay) "Monday" else "Read",
             style = AppType.Tab,
             color = if (underWay) Palette.Muted else Palette.Rose,
         )

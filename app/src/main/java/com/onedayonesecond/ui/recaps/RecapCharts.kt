@@ -1,4 +1,8 @@
-package com.onedayonesecond.ui.patterns
+package com.onedayonesecond.ui.recaps
+
+import com.onedayonesecond.ui.body.MoodTrack
+import com.onedayonesecond.ui.body.TrackRow
+import com.onedayonesecond.journal.MoodAverage
 
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -54,7 +58,6 @@ import androidx.compose.ui.unit.sp
 import com.onedayonesecond.data.Mood
 import com.onedayonesecond.journal.DayPart
 import com.onedayonesecond.journal.DayParts
-import com.onedayonesecond.journal.HabitCount
 import com.onedayonesecond.journal.MoodBucket
 import com.onedayonesecond.journal.PatternsLabels
 import com.onedayonesecond.journal.PatternsWords
@@ -74,7 +77,7 @@ import java.time.LocalDate
 import java.time.format.TextStyle
 import java.util.Locale
 
-// The charts of the Patterns screen, after the Patterns boards of the Kilasan design
+// The charts of the Recap screen, after the Recap boards of the Kilasan design
 // canvas. The rules, everywhere: one series in Rose; the top value Rose and the rest a
 // lighter pink on a pale track; counts in mono; every chart carries a full text label for
 // screen readers, so nothing rests on colour.
@@ -477,35 +480,6 @@ internal fun DayTicks(dates: List<LocalDate>) {
     }
 }
 
-/** "On gym days ☺ Good, average of 5 days" beside "Other days". */
-@Composable
-internal fun HabitMoodCards(habit: HabitCount) {
-    val on = habit.onHabitDays ?: return
-    val other = habit.otherDays ?: return
-    Row(Modifier.fillMaxWidth().padding(top = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        MoodCard("On ${PatternsWords.inline(habit.tag.name)} days", on.mood, on.days, Modifier.weight(1f))
-        MoodCard("Other days", other.mood, other.days, Modifier.weight(1f))
-    }
-}
-
-@Composable
-private fun MoodCard(title: String, mood: Mood, days: Int, modifier: Modifier) {
-    Column(
-        modifier
-            .clip(RoundedCornerShape(12.dp))
-            .background(Palette.BlushTint)
-            .padding(12.dp)
-            .clearAndSetSemantics { contentDescription = "$title: average mood ${PatternsWords.mood(mood)}, over ${PatternsWords.days(days)}" },
-    ) {
-        Text(title, style = AppType.Tab, color = Palette.Muted)
-        Row(Modifier.padding(top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-            MoodFace(mood, size = 24.dp, color = Palette.Ink)
-            Text(mood.label, style = AppType.Heading, color = Palette.Ink, modifier = Modifier.padding(start = 8.dp))
-        }
-        Text("Average of ${PatternsWords.days(days)}", style = AppType.Small, color = Palette.Muted, modifier = Modifier.padding(top = 2.dp))
-    }
-}
-
 /**
  * Names × months as numbered cells: the darker, the more days. One shading scale for every
  * grid on the screen ([max]); months still to come are outlined and empty. Every cell's
@@ -576,89 +550,10 @@ internal fun MonthGrid(
     }
 }
 
-/**
- * Mood and topics: five muted faces as the axis; per topic a track with a line from the
- * usual mood to a dot at the topic's average (filled Rose above usual, hollow Muted
- * below); one Ink rule at the usual mood runs down through every row.
- */
+/** Mood and topics: the one [MoodTrack], with a topic per row. */
 @Composable
-internal fun MoodTracks(items: List<TopicMood>, usualMood: Mood, usualAverage: Double) {
-    val nameWidth = 112.dp
-    val gap = 12.dp
-    val inset = 9.dp
-    fun fraction(score: Double) = ((score - 1) / 4).toFloat().coerceIn(0f, 1f)
-    Column {
-        // The axis.
-        Row(Modifier.padding(bottom = 8.dp).clearAndSetSemantics { }) {
-            Spacer(Modifier.width(nameWidth + gap))
-            BoxWithConstraints(Modifier.weight(1f).height(20.dp)) {
-                val track = maxWidth - inset * 2
-                Mood.entries.forEach { mood ->
-                    MoodFace(
-                        mood,
-                        size = 18.dp,
-                        color = Palette.Muted,
-                        modifier = Modifier.offset(x = inset + track * fraction(mood.score.toDouble()) - 9.dp),
-                    )
-                }
-            }
-        }
-        items.forEach { item ->
-            val versus = when (item.versusUsual) {
-                Versus.ABOVE -> "above your usual ${PatternsWords.mood(usualMood)}"
-                Versus.BELOW -> "below your usual ${PatternsWords.mood(usualMood)}"
-                Versus.SAME -> "the same as your usual ${PatternsWords.mood(usualMood)}"
-            }
-            Row(
-                Modifier
-                    .fillMaxWidth()
-                    .height(IntrinsicSize.Min)
-                    .hairlineAbove()
-                    .clearAndSetSemantics {
-                        contentDescription = "${item.name}: ${PatternsWords.days(item.days)}, average mood ${PatternsWords.mood(item.mood.mood)}, $versus"
-                    },
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Column(Modifier.width(nameWidth).padding(vertical = 10.dp)) {
-                    Text(item.name, style = AppType.Meta, color = Palette.Ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    Text("${PatternsWords.days(item.days)} · ${item.mood.mood.label}", style = AppType.Small, color = Palette.Muted)
-                }
-                Spacer(Modifier.width(gap))
-                Canvas(Modifier.weight(1f).fillMaxHeight()) {
-                    val left = inset.toPx()
-                    val width = size.width - left * 2
-                    val mid = size.height / 2
-                    val usualX = left + width * fraction(usualAverage)
-                    val dotX = left + width * fraction(item.mood.average)
-                    drawLine(Palette.Hairline, Offset(left, mid), Offset(left + width, mid), 2.dp.toPx())
-                    drawLine(Palette.Ink, Offset(usualX, 0f), Offset(usualX, size.height), 2.dp.toPx())
-                    val above = item.versusUsual == Versus.ABOVE
-                    drawLine(if (above) Palette.Rose else Palette.Muted, Offset(usualX, mid), Offset(dotX, mid), 2.dp.toPx())
-                    if (above) {
-                        drawCircle(Palette.Rose, 7.dp.toPx(), Offset(dotX, mid))
-                    } else {
-                        drawCircle(Palette.Paper, 7.dp.toPx(), Offset(dotX, mid))
-                        drawCircle(Palette.Muted, 6.dp.toPx(), Offset(dotX, mid), style = Stroke(2.dp.toPx()))
-                    }
-                }
-            }
-        }
-        // The rule's foot, with its name.
-        Row(Modifier.clearAndSetSemantics { }) {
-            Spacer(Modifier.width(nameWidth + gap))
-            BoxWithConstraints(Modifier.weight(1f)) {
-                val track = maxWidth - inset * 2
-                val x = inset + track * fraction(usualAverage)
-                Box(Modifier.offset(x = x - 1.dp).width(2.dp).height(10.dp).background(Palette.Ink))
-                Text(
-                    "usual: ${PatternsWords.mood(usualMood)}",
-                    style = AppType.Small,
-                    color = Palette.Muted,
-                    modifier = Modifier.padding(top = 12.dp).offset(x = (x - 36.dp).coerceIn(0.dp, maxWidth - 88.dp)),
-                )
-            }
-        }
-    }
+internal fun MoodTracks(items: List<TopicMood>, usual: MoodAverage) {
+    MoodTrack(items.map { TrackRow(it.name, it.days, it.mood) }, usual)
 }
 
 /**

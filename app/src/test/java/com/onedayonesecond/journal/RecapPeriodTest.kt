@@ -94,11 +94,11 @@ class RecapPeriodTest {
     // When recaps are written
 
     @Test
-    fun `the week's recap is due on Sunday night, not before`() {
+    fun `the week's recap is due on Monday, the day after it ends, not before`() {
         val week = RecapPeriod.Week(monday)
-        assertFalse(RecapRules.isDue(week, LocalDateTime.of(2026, 11, 15, 20, 59)))
-        assertTrue(RecapRules.isDue(week, LocalDateTime.of(2026, 11, 15, 21, 0)))
-        assertTrue(RecapRules.isDue(week, LocalDateTime.of(2026, 11, 16, 8, 0)))
+        assertFalse(RecapRules.isDue(week, LocalDateTime.of(2026, 11, 15, 23, 59)))
+        assertTrue(RecapRules.isDue(week, LocalDateTime.of(2026, 11, 16, 0, 0)))
+        assertEquals(LocalDate.of(2026, 11, 16), RecapRules.arrives(week))
     }
 
     @Test
@@ -110,10 +110,11 @@ class RecapPeriodTest {
     }
 
     @Test
-    fun `the year's recap is due on the night of 31 December`() {
+    fun `the year's recap is due on 1 January`() {
         val year = RecapPeriod.Year(2026)
-        assertFalse(RecapRules.isDue(year, LocalDateTime.of(2026, 12, 31, 12, 0)))
-        assertTrue(RecapRules.isDue(year, LocalDateTime.of(2026, 12, 31, 21, 0)))
+        assertFalse(RecapRules.isDue(year, LocalDateTime.of(2026, 12, 31, 23, 59)))
+        assertTrue(RecapRules.isDue(year, LocalDateTime.of(2027, 1, 1, 0, 0)))
+        assertEquals(LocalDate.of(2027, 1, 1), RecapRules.arrives(year))
     }
 
     @Test
@@ -126,14 +127,15 @@ class RecapPeriodTest {
     }
 
     @Test
-    fun `on Sunday night the week just ending is due`() {
-        assertEquals("week-2026-11-09", RecapRules.latestDue(LocalDateTime.of(2026, 11, 15, 21, 5)).first().key)
-        assertEquals("week-2026-11-02", RecapRules.latestDue(LocalDateTime.of(2026, 11, 15, 12, 0)).first().key)
+    fun `on Sunday the week still going is not due, and on Monday it is`() {
+        assertEquals("week-2026-11-02", RecapRules.latestDue(LocalDateTime.of(2026, 11, 15, 21, 5)).first().key)
+        assertEquals("week-2026-11-09", RecapRules.latestDue(LocalDateTime.of(2026, 11, 16, 0, 5)).first().key)
     }
 
     @Test
-    fun `on the night of 31 December the year just ending is due`() {
-        assertEquals("year-2026", RecapRules.latestDue(LocalDateTime.of(2026, 12, 31, 21, 5)).last().key)
+    fun `on 1 January the year just ended is due`() {
+        assertEquals("year-2025", RecapRules.latestDue(LocalDateTime.of(2026, 12, 31, 21, 5)).last().key)
+        assertEquals("year-2026", RecapRules.latestDue(LocalDateTime.of(2027, 1, 1, 0, 5)).last().key)
     }
 
     @Test

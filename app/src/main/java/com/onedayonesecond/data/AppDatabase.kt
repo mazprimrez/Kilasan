@@ -19,8 +19,12 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         BookThought::class,
         BookSummary::class,
         EntryTag::class,
+        PeriodDay::class,
+        HealthDay::class,
+        Workout::class,
+        SoFarSummary::class,
     ],
-    version = 6,
+    version = 8,
     exportSchema = true,
 )
 @TypeConverters(Converters::class)
@@ -35,6 +39,10 @@ abstract class AppDatabase : RoomDatabase() {
     abstract fun bookDao(): BookDao
 
     abstract fun tagDao(): TagDao
+
+    abstract fun bodyDao(): BodyDao
+
+    abstract fun soFarDao(): SoFarDao
 
     companion object {
         /**
@@ -113,7 +121,31 @@ abstract class AppDatabase : RoomDatabase() {
             }
         }
 
-        val ALL_MIGRATIONS = arrayOf(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6)
+        /**
+         * Version 7 adds the cycle and Health Connect tables (period days, and daily
+         * workout, sleep and steps totals). New tables only; nothing that exists is touched.
+         */
+        val MIGRATION_6_7 = object : Migration(6, 7) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                JournalSchema.MIGRATION_6_7_SQL.forEach(db::execSQL)
+            }
+        }
+
+        /**
+         * The cycle and Health Connect, as designed: period days with the record behind
+         * them, active calories and steps per day, and workouts. Days marked by hand
+         * carry over; what was read from Health Connect is read again. "Sleep" topics
+         * become "Tired": Kilasan does not read sleep, and the word meant being tired.
+         */
+        val MIGRATION_7_8 = object : Migration(7, 8) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                JournalSchema.MIGRATION_7_8_SQL.forEach(db::execSQL)
+            }
+        }
+
+        val ALL_MIGRATIONS = arrayOf(
+            MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8,
+        )
 
         fun build(context: Context): AppDatabase =
             Room.databaseBuilder(

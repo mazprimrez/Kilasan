@@ -66,7 +66,7 @@ class RecapSourceTest {
         assertNotEquals(RecapSource.hash(entries, moods), RecapSource.hash(edited, moods))
         val staleness = RecapSource.staleness(recapOf(entries, moods), edited, moods)!!
         assertEquals(0, staleness.added)
-        assertEquals("Your entries changed since this was written.", RecapSource.describe(staleness))
+        assertEquals("Your entries or period days changed since this was written.", RecapSource.describe(staleness))
     }
 
     @Test

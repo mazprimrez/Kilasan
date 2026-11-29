@@ -5,6 +5,7 @@ import com.onedayonesecond.data.EntryType
 import com.onedayonesecond.data.Mood
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -90,26 +91,23 @@ class PatternsTextTest {
     @Test
     fun `headings state the finding and never say mostly`() {
         val p = patterns()
-        val habits = PatternsWords.habits(p)
-        assertEquals("Gym days felt better", habits.heading)
-        assertEquals("Habits · found in your entries when you mention them.", habits.label)
-        assertEquals("Most often on Tuesday, Thursday and Saturday.", habits.sentence)
-        assertEquals("Work Monday to Friday, gym Tuesday, Thursday and Saturday", PatternsWords.glance(p).heading)
+        assertEquals("Work Monday to Friday", PatternsWords.glance(p).heading)
         val whenSection = PatternsWords.whenYouWrite(p)
         assertEquals("You wrote in the evening", whenSection.heading)
         assertEquals("When · 6 of 6 entries came after 17:00.", whenSection.label)
         val mood = PatternsWords.weekMood(p)!!
         assertEquals("Your mood climbed from Monday to Tuesday", mood.heading)
         assertEquals("Mood · from neutral on Monday to great on Tuesday.", mood.label)
-        assertEquals("Your average mood on gym days was great, and neutral on the other days.", mood.sentence)
-        assertEquals(PatternsWords.NOT_PROOF, mood.footnote)
+        assertNull("moving is in Your body now, not under mood", mood.sentence)
+        assertNull(mood.footnote)
         val since = PatternsWords.sinceLast(p)
-        assertEquals("Work and gym went up", since.heading)
+        assertEquals("Work went up", since.heading)
+        assertEquals("one list, never \"and … and\"", "Moving and work went up", PatternsWords.sinceLast(p, movedUp = true).heading)
         assertEquals("Since last week · compared with 2–8 November.", since.label)
         val lines = PatternsWords.sinceLastLines(p)
         assertEquals("Work went up from 0 to 5 days.", lines.first().text)
         assertEquals(Direction.UP, lines.first().direction)
-        val all = listOf(PatternsWords.summary(p), habits.heading, habits.sentence!!, PatternsWords.moodAndTopics(p).heading) +
+        val all = listOf(PatternsWords.summary(p), PatternsWords.moodAndTopics(p).heading) +
             lines.map { it.text }
         all.forEach { assertFalse(it, it.contains("mostly")) }
     }
@@ -153,14 +151,15 @@ class PatternsTextTest {
     }
 
     @Test
-    fun `each scale has its footer, and the letter's chapter waits for two days`() {
+    fun `one footer, and a week adds that it is short`() {
         assertEquals(
-            "A week is short: patterns here are single days, not habits. The month view shows what repeats.",
+            "Counted on your phone from your entries and Health Connect. Things that happen on the same day don't prove " +
+                "one caused the other. A reflection, not therapy. A week is short: these are single days, not habits.",
             PatternsWords.footer(week),
         )
-        assertEquals("Patterns need at least 2 days to show. Counts update when you edit an entry.", PatternsWords.footer(november))
-        assertEquals("Patterns are counts from your own entries, not conclusions about you.", PatternsWords.footer(year))
-        assertEquals("Patterns show up after a few days.", PatternsWords.chapter(null))
-        assertEquals("Work came up most, on 5 of your 6 days with entries.", PatternsWords.chapter(patterns()))
+        val base = "Counted on your phone from your entries and Health Connect. Things that happen on the same day don't prove " +
+            "one caused the other. A reflection, not therapy."
+        assertEquals(base, PatternsWords.footer(november))
+        assertEquals(base, PatternsWords.footer(year))
     }
 }

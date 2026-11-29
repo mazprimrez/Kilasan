@@ -180,7 +180,7 @@ class PatternsCalculatorTest {
         val p = d.calc(week, monday.plusDays(6))
 
         assertEquals(listOf("Travel", "Work"), p.topics.map { it.name })
-        assertTrue(p.habits.isEmpty())
+        assertTrue("an activity is Moving, never a topic", p.topics.none { it.name == "Gym" })
         assertTrue(p.people.isEmpty())
         assertTrue(p.hasEnough)
     }
@@ -214,23 +214,20 @@ class PatternsCalculatorTest {
     }
 
     @Test
-    fun `habit moods need two days on each side`() {
+    fun `activity habits go to Moving, other habits count as topics, and Sleep reads as Tired`() {
         val d = Diary()
-        val days = (0L..3L).map { monday.plusDays(it) }
-        d.entry(days[0], habits = listOf("Gym")); d.moods[days[0]] = Mood.GREAT
-        d.entry(days[1], habits = listOf("Gym")); d.moods[days[1]] = Mood.GOOD
-        d.entry(days[2]); d.moods[days[2]] = Mood.BAD
+        val days = (0L..2L).map { monday.plusDays(it) }
+        d.entry(days[0], habits = listOf("Gym", "Journaling"))
+        d.entry(days[1], habits = listOf("Gym", "Journaling"), topics = listOf("Sleep"))
+        d.entry(days[2], topics = listOf("Sleep"))
 
-        val habit = d.calc(week, monday.plusDays(6)).habits.single()
+        val p = d.calc(week, monday.plusDays(6))
 
-        assertEquals(Mood.GREAT, habit.onHabitDays!!.mood) // 4.5 rounds up
-        assertNull(habit.otherDays) // one other day with a mood: too few
-
-        d.moods[days[3]] = Mood.NEUTRAL
-        d.entry(days[3])
-        val again = d.calc(week, monday.plusDays(6)).habits.single()
-        assertEquals(Mood.NEUTRAL, again.otherDays!!.mood) // 2.5 rounds up
-        assertEquals(2, again.otherDays!!.days)
+        assertEquals(listOf("Gym"), p.activities[days[0]])
+        assertEquals(setOf(days[0], days[1]), p.activities.keys)
+        assertTrue(p.topics.any { it.name == "Journaling" && it.days.size == 2 })
+        assertTrue(p.topics.any { it.name == "Tired" && it.days.size == 2 })
+        assertTrue(p.topics.none { it.name == "Sleep" || it.name == "Gym" })
     }
 
     // Above and below usual
@@ -394,7 +391,9 @@ class PatternsCalculatorTest {
         d.entry(monday.plusDays(1), text = "Gym lagi.", habits = listOf("Gym"))
         d.entries[d.entries.indexOf(first)] = first.copy(text = "Ga jadi ke gym.")
 
-        assertTrue(d.calc(week, monday.plusDays(6)).habits.isEmpty())
+        val p = d.calc(week, monday.plusDays(6))
+        assertTrue(monday !in p.activities)
+        assertEquals(setOf(monday.plusDays(1)), p.activities.keys)
     }
 
     @Test

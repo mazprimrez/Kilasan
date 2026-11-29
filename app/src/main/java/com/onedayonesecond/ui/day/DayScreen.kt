@@ -1,5 +1,11 @@
 package com.onedayonesecond.ui.day
 
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.combinedClickable
+import com.onedayonesecond.journal.CycleWords
+import com.onedayonesecond.ui.body.vector
+import com.onedayonesecond.ui.cycle.LogPeriodSheet
+
 import android.media.MediaPlayer
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -169,6 +175,7 @@ fun DayScreen(
     onDraw: (LocalDate) -> Unit,
     onMoved: (LocalDate) -> Unit,
     onOpenBook: (Long) -> Unit,
+    onOpenCycle: () -> Unit,
     viewModel: DayViewModel = viewModel(factory = DayViewModel.Factory),
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
@@ -184,6 +191,7 @@ fun DayScreen(
     var entryOptions by remember { mutableStateOf<Entry?>(null) }
     var deletingEntry by remember { mutableStateOf<Entry?>(null) }
     var viewing by remember { mutableStateOf<File?>(null) }
+    var loggingPeriod by remember { mutableStateOf(false) }
 
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { viewModel.refreshGallery() }
     LaunchedEffect(movedTo) { movedTo?.let(onMoved) }
@@ -208,8 +216,11 @@ fun DayScreen(
                         onRecord = { onRecord(date) },
                         onMood = { choosingMood = true },
                         onCaption = { editingCaption = true },
-                        modifier = Modifier.padding(start = ScreenPadding, top = 4.dp, end = ScreenPadding, bottom = 20.dp),
+                        onPeriod = viewModel::togglePeriod,
+                        onLogPeriod = { loggingPeriod = true },
+                        modifier = Modifier.padding(start = ScreenPadding, top = 4.dp, end = ScreenPadding, bottom = 12.dp),
                     )
+                    BodyLines(state, onOpenCycle, Modifier.padding(horizontal = ScreenPadding).padding(bottom = 12.dp))
                 }
 
                 if (state.loaded && state.clip == null) {
@@ -317,6 +328,14 @@ fun DayScreen(
             place = state.place,
             hasClip = state.clip != null,
             onDismiss = { adding = false },
+            onPeriod = if (state.body.cycleOn && !date.isAfter(LocalDate.now())) {
+                {
+                    adding = false
+                    loggingPeriod = true
+                }
+            } else {
+                null
+            },
             onRecord = {
                 adding = false
                 onRecord(date)
@@ -403,6 +422,16 @@ fun DayScreen(
         }
     }
 
+    if (loggingPeriod) {
+        LogPeriodSheet(
+            date = date,
+            today = LocalDate.now(),
+            periodDays = state.body.periodDays,
+            onSave = viewModel::savePeriod,
+            onDismiss = { loggingPeriod = false },
+        )
+    }
+
     if (editingPlace) {
         PlaceDialog(
             date = date,
@@ -459,6 +488,8 @@ private fun DayHeader(
     onRecord: () -> Unit,
     onMood: () -> Unit,
     onCaption: () -> Unit,
+    onPeriod: () -> Unit,
+    onLogPeriod: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val date = state.date
@@ -546,6 +577,7 @@ private fun DayHeader(
                     )
                 }
             }
+            if (state.body.cycleOn && !date.isAfter(LocalDate.now())) PeriodRow(state.body, onPeriod, onLogPeriod)
             Text(
                 date.dayOfMonth.toString(),
                 style = AppType.Display,
@@ -583,6 +615,101 @@ private fun DayHeader(
                     )
                     MetaText(place, Modifier.padding(start = 6.dp), maxLines = 2)
                 }
+            }
+        }
+    }
+}
+
+/**
+ * Under the mood: an outline drop and "Mark period", or a filled drop and "Period · light".
+ * A tap marks or unmarks the day; a long press opens Log period. Days Health Connect has
+ * are shown but not changed here.
+ */
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun PeriodRow(body: DayBody, onToggle: () -> Unit, onLog: () -> Unit) {
+    val on = body.isPeriodDay
+    val label = when {
+        on && body.flow != null -> "Period · ${body.flow.label}"
+        on -> "Period"
+        else -> "Mark period"
+    }
+    val description = when {
+        on && body.readOnly -> "Period day${body.flow?.let { ", ${it.label} flow" }.orEmpty()}, from Health Connect"
+        on -> "Period day${body.flow?.let { ", ${it.label} flow" }.orEmpty()}. Change"
+        body.readOnly -> "Not a period day, from Health Connect"
+        else -> "Period: not marked. Mark this day as a period day"
+    }
+    Row(
+        Modifier
+            .offset(x = (-8).dp)
+            .clip(Corners.Card)
+            .combinedClickable(
+                enabled = !body.readOnly,
+                role = Role.Button,
+                onClickLabel = if (on) "Unmark" else "Mark",
+                onLongClickLabel = "Log period",
+                onLongClick = onLog,
+                onClick = onToggle,
+            )
+            .defaultMinSize(minHeight = 48.dp)
+            .padding(horizontal = 8.dp)
+            .clearAndSetSemantics { contentDescription = description },
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(if (on) LineIcons.DropFilled else LineIcons.Drop, contentDescription = null, tint = Palette.Rose, modifier = Modifier.size(20.dp))
+        Text(
+            label,
+            style = AppType.Label,
+            color = if (on) Palette.Rose else Palette.Muted,
+            modifier = Modifier.padding(start = 8.dp),
+        )
+    }
+}
+
+/** The cycle line (opens Your cycle and mood) and the health line, under the day's header. */
+@Composable
+private fun BodyLines(state: DayUiState, onOpenCycle: () -> Unit, modifier: Modifier = Modifier) {
+    val body = state.body
+    val cycle = body.cycle
+    val health = body.healthLine
+    if ((cycle == null || !body.cycleOn) && health == null) return
+    Column(modifier) {
+        if (cycle != null && body.cycleOn) {
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .offset(x = (-8).dp)
+                    .clip(Corners.Card)
+                    .clickable(role = Role.Button, onClickLabel = "Open your cycle and mood", onClick = onOpenCycle)
+                    .defaultMinSize(minHeight = 48.dp)
+                    .padding(horizontal = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Icon(
+                    if (cycle.periodDay != null && !cycle.expected) LineIcons.DropFilled else LineIcons.Drop,
+                    contentDescription = null,
+                    tint = Palette.Rose,
+                    modifier = Modifier.size(18.dp),
+                )
+                Text(
+                    CycleWords.dayLine(cycle, state.isToday),
+                    style = AppType.Meta,
+                    color = Palette.Ink,
+                    modifier = Modifier.weight(1f).padding(start = 8.dp),
+                )
+                Icon(LineIcons.ChevronRight, contentDescription = null, tint = Palette.Muted, modifier = Modifier.size(20.dp))
+            }
+        }
+        if (health != null) {
+            Row(
+                Modifier
+                    .padding(top = 4.dp)
+                    .clearAndSetSemantics { contentDescription = health.description },
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Icon(health.icon?.vector() ?: LineIcons.Heart, contentDescription = null, tint = Palette.Muted, modifier = Modifier.size(18.dp))
+                Text(health.text, style = AppType.Meta, color = Palette.Muted, modifier = Modifier.padding(start = 8.dp))
             }
         }
     }

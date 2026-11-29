@@ -9,6 +9,8 @@ ENDPOINTS = [
     ("/v1/extract-text", {"content": b"image", "headers": {"Content-Type": "image/png"}}),
     ("/v1/recap", {"json": sample("week")}),
     ("/transcribe", {"content": b"audio", "headers": {"Content-Type": "audio/mp4"}}),
+    ("/v1/summary", {"json": {**sample("week"), "soFar": True, "through": "2026-11-11"}}),
+    ("/summary", {"json": {**sample("week"), "soFar": True, "through": "2026-11-11"}}),
 ]
 
 
@@ -52,5 +54,7 @@ def test_the_owner_with_an_unverified_address_is_refused(client, fake):
 @pytest.mark.parametrize("token", ["owner-token", "owner-shouting-token"])
 @pytest.mark.parametrize("path,kwargs", ENDPOINTS[:2] + ENDPOINTS[3:])
 def test_the_owner_gets_through(client, fake, token, path, kwargs):
+    if "summary" in path:
+        fake.answer = {"summary": "On Monday the deadline moved."}
     assert post(client, path, kwargs, f"Bearer {token}").status_code == 200
     assert len(fake.calls) == 1

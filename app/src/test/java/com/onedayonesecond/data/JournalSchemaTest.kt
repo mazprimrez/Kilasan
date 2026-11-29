@@ -27,7 +27,8 @@ class JournalSchemaTest {
                 val field = fields.getJSONObject(i)
                 field.getString("columnName") to Column(
                     field.getString("affinity"),
-                    field.getBoolean("notNull"),
+                    // Room 2.8 leaves notNull out of the schema when it is false.
+                    field.optBoolean("notNull", false),
                     if (field.has("defaultValue")) field.getString("defaultValue") else null,
                 )
             }
@@ -90,6 +91,26 @@ class JournalSchemaTest {
         val before = columns(5)
         val after = columns(6)
         assertEquals(before.keys + "entry_tags", after.keys)
+        for ((table, cols) in before) assertEquals(table, cols, after.getValue(table))
+    }
+
+    @Test
+    fun `the migration to version 7 creates the cycle and health tables exactly as Room does`() {
+        val file = File("schemas/com.onedayonesecond.data.AppDatabase/7.json")
+        val entities = JSONObject(file.readText()).getJSONObject("database").getJSONArray("entities")
+        val created = (0 until entities.length()).map { entities.getJSONObject(it) }
+            .filter { it.getString("tableName") in setOf("cycle_days", "health_days") }
+            .map { it.getString("createSql").replace("\${TABLE_NAME}", it.getString("tableName")) }
+            .toSet()
+        assertEquals(2, created.size)
+        assertEquals(created, JournalSchema.MIGRATION_6_7_SQL.toSet())
+    }
+
+    @Test
+    fun `version 7 leaves every table of version 6 exactly as it was`() {
+        val before = columns(6)
+        val after = columns(7)
+        assertEquals(before.keys + "cycle_days" + "health_days", after.keys)
         for ((table, cols) in before) assertEquals(table, cols, after.getValue(table))
     }
 }

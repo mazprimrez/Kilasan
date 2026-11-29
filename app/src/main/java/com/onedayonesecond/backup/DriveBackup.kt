@@ -1,7 +1,10 @@
 package com.onedayonesecond.backup
 
 import com.onedayonesecond.data.Book
+import com.onedayonesecond.data.BodyRepository
 import com.onedayonesecond.data.BookRepository
+import com.onedayonesecond.data.PeriodDay
+import com.onedayonesecond.data.PeriodSource
 import com.onedayonesecond.data.BookThought
 import com.onedayonesecond.data.ClipEntity
 import com.onedayonesecond.data.DayMeta
@@ -41,6 +44,10 @@ class DriveBackup(
     private val journal: JournalRepository,
     private val books: BookRepository,
     private val pendingBookRemovals: PendingBookRemovals,
+    /** Period days marked in Kilasan, backed up in each day's file. */
+    private val body: BodyRepository? = null,
+    /** Queues restored period days to be written to Health Connect on the next sync. */
+    private val periodRestored: (suspend (LocalDate) -> Unit)? = null,
 ) {
 
     /**
@@ -414,7 +421,13 @@ class DriveBackup(
             )
         }
 
-        val local = DayBackup(day.date, day.meta?.mood, day.meta?.placeName, backedUp)
+        val local = DayBackup(
+            date = day.date,
+            mood = day.meta?.mood,
+            place = day.meta?.placeName,
+            entries = backedUp,
+            period = day.period?.let { PeriodBackup(it.flow) },
+        )
         val name = DriveLayout.dayFileName(day.date)
         val existing = inFolder.filter { it.name == name && !it.isFolder }
         val localBytes = JournalFile.encodeDay(local)
@@ -545,7 +558,8 @@ class DriveBackup(
         val days = sources.keys.sorted()
         // A journal day counts as missing from the phone only if the phone has nothing
         // at all for it: no mood, no place, no entry. Anything already here is left alone.
-        val journalOnPhone = localJournal().mapTo(HashSet()) { it.date }
+        // A day with only a period mark counts as missing.
+        val journalOnPhone = localJournal(withBody = false).mapTo(HashSet()) { it.date }
         val journalDays = dayFiles.keys.filter { it !in journalOnPhone }.sorted()
         // A book comes back only if this phone does not have it, and did not remove it:
         // one removed here since the last backup is still in Drive, and must stay gone.
@@ -737,6 +751,12 @@ class DriveBackup(
             if (tags != null && tags.hash == TagHash.of(put.text)) journal.setTags(put.id, tags.tags, tags.hash)
         }
         if (day.mood != null || day.place != null) journal.putMeta(DayMeta(day.date, day.mood, day.place))
+        // Each only if the phone has none for the day: a mark made or read here since wins.
+        day.period?.let {
+            if (body?.putRestored(PeriodDay(day.date, it.flow, null, PeriodSource.KILASAN, System.currentTimeMillis())) == true) {
+                periodRestored?.invoke(day.date)
+            }
+        }
     }
 
     /** Writes [bytes] as the clip for [date]. False if it does not play as a video. */
@@ -758,6 +778,7 @@ class DriveBackup(
         val meta: DayMeta?,
         val entries: List<Entry>,
         val tags: Map<Long, List<EntryTag>> = emptyMap(),
+        val period: PeriodDay? = null,
     ) {
         /** The entry's tags, only while they describe its words as they are. */
         fun tagsOf(entry: Entry): TagsBackup? {
@@ -774,12 +795,18 @@ class DriveBackup(
     private suspend fun localBooks(): List<LocalBook> =
         books.allBooks().sortedBy { it.backupKey }.map { LocalBook(it, books.thoughtsOf(it.id)) }
 
-    /** Every day that has a mood, a place or an entry, oldest first. */
-    private suspend fun localJournal(): List<LocalDay> {
+    /**
+     * Every day that has a mood, a place or an entry, oldest first, and with [withBody]
+     * also every day with a period mark made in Kilasan.
+     */
+    private suspend fun localJournal(withBody: Boolean = true): List<LocalDay> {
         val metas = journal.allMeta().filter { it.mood != null || it.placeName != null }.associateBy { it.date }
         val entries = journal.allEntries().groupBy { it.date }
         val tags = journal.allTags().groupBy { it.entryId }
-        return (metas.keys + entries.keys).sorted().map { LocalDay(it, metas[it], entries[it].orEmpty(), tags) }
+        val periods = if (withBody) body?.allPeriodDays().orEmpty().filter { it.markedHere }.associateBy { it.date } else emptyMap()
+        return (metas.keys + entries.keys + periods.keys).sorted().map {
+            LocalDay(it, metas[it], entries[it].orEmpty(), tags, periods[it])
+        }
     }
 
     private suspend fun localClips(): List<ClipEntity> =

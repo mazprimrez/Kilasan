@@ -184,3 +184,10 @@ def test_the_usage_line_names_the_tag_feature(client, fake, owner, capsys):
 
     lines = [json.loads(l) for l in capsys.readouterr().out.splitlines() if l.startswith("{")]
     assert any(l.get("feature") == "tag" for l in lines)
+
+
+def test_the_prompt_says_tired_not_sleep_and_names_activities():
+    prompt = tag.PROMPT_PATH.read_text(encoding="utf-8")
+    assert '"Tired"' in prompt and '"Sleep"' not in prompt
+    for activity in ("Gym", "Running", "Walking", "Swimming", "Freediving", "Yoga", "Cycling"):
+        assert f'"{activity}"' in prompt

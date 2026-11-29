@@ -14,22 +14,18 @@ object RecapRules {
     /** A recap of fewer days than this would be the model guessing, so none is written. */
     const val MIN_DAYS_WITH_ENTRIES = 3
 
-    /** "Sunday night" and the evening of 31 December start here. */
-    val NIGHT: LocalTime = LocalTime.of(21, 0)
+    /** The nightly check runs a little after this, so a recap is there in the morning. */
+    val WRITE_AT: LocalTime = LocalTime.of(5, 0)
 
     fun hasEnough(daysWithEntries: Int): Boolean = daysWithEntries >= MIN_DAYS_WITH_ENTRIES
 
     /**
-     * True once [period]'s recap may be written: the week's on Sunday night, the
-     * month's from the 1st of the next month, the year's on the night of 31 December.
+     * True once [period]'s recap may be written: the day after it ends, so the week's
+     * on Monday, the month's on the 1st, the year's on 1 January.
      */
     fun isDue(period: RecapPeriod, now: LocalDateTime): Boolean = !now.isBefore(dueAt(period))
 
-    fun dueAt(period: RecapPeriod): LocalDateTime = when (period) {
-        is RecapPeriod.Week -> period.end.atTime(NIGHT)
-        is RecapPeriod.Month -> period.end.plusDays(1).atStartOfDay()
-        is RecapPeriod.Year -> period.end.atTime(NIGHT)
-    }
+    fun dueAt(period: RecapPeriod): LocalDateTime = period.end.plusDays(1).atStartOfDay()
 
     /**
      * The newest period of each kind whose recap is due at [now]. The nightly job
@@ -38,12 +34,11 @@ object RecapRules {
      */
     fun latestDue(now: LocalDateTime): List<RecapPeriod> {
         val today = now.toLocalDate()
-        val thisWeek = RecapPeriod.weekOf(today)
-        val week = if (isDue(thisWeek, now)) thisWeek else thisWeek.previous()
-        val month = RecapPeriod.monthOf(today).previous()
-        val thisYear = RecapPeriod.Year(today.year)
-        val year = if (isDue(thisYear, now)) thisYear else thisYear.previous()
-        return listOf(week, month, year)
+        return listOf(
+            RecapPeriod.weekOf(today).previous(),
+            RecapPeriod.monthOf(today).previous(),
+            RecapPeriod.Year(today.year).previous(),
+        )
     }
 
     /** True for a recap written, at [createdAtMillis], before its period's letter was due. */
