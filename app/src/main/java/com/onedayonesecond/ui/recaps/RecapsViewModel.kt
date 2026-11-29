@@ -28,7 +28,9 @@ data class RecapsUiState(
     /** Every second that has been kept, by day: the little frames beside each week. */
     val clips: Map<LocalDate, ClipEntity> = emptyMap(),
     val today: LocalDate = LocalDate.now(),
-    /** Complete cycles to show in "Your cycle and mood"; 0 hides the row (no cycle data, or switched off). */
+    /** Whether the cycle is switched on (Settings → Health); the Menstrual cycle row is always shown. */
+    val cycleOn: Boolean = false,
+    /** Complete cycles counted so far, for the row's second line. */
     val cycles: Int = 0,
 )
 
@@ -38,7 +40,7 @@ class RecapsViewModel(private val container: AppContainer) : ViewModel() {
     private val firstYear = MutableStateFlow(LocalDate.now().year)
 
     private val cycles = combine(container.body.observeAllPeriodDays(), container.journalPrefs.cycleEnabled) { days, on ->
-        if (!on) 0 else CycleCalculator.summary(days, LocalDate.now()).cycles.size
+        on to if (!on) 0 else CycleCalculator.summary(days, LocalDate.now()).cycles.size
     }
 
     val state: StateFlow<RecapsUiState> = combine(
@@ -46,13 +48,14 @@ class RecapsViewModel(private val container: AppContainer) : ViewModel() {
         container.journal.observeRecaps(),
         container.repository.observeAll(),
         cycles,
-    ) { first, recaps, clips, cycles ->
+    ) { first, recaps, clips, (cycleOn, cycles) ->
         val today = LocalDate.now()
         RecapsUiState(
             years = (minOf(first, today.year)..today.year).toList(),
             recaps = recaps.associateBy { it.key },
             clips = clips.associateBy { it.date },
             today = today,
+            cycleOn = cycleOn,
             cycles = cycles,
         )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), RecapsUiState())

@@ -19,7 +19,6 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.media3.common.util.UnstableApi
-import com.onedayonesecond.journal.MoveSource
 import com.onedayonesecond.journal.Patterns
 import com.onedayonesecond.journal.PatternsLabels
 import com.onedayonesecond.journal.PatternsWords
@@ -146,8 +145,8 @@ internal fun WeekMood(state: RecapUiState, p: Patterns, links: RecapLinks) {
             val clip = state.clips[date]
             val mood = state.moods[date]
             val isFuture = date.isAfter(state.today)
-            // The workout icon is Health Connect's longest session; days only in the writing show in Your body.
-            val workout = moved[date]?.takeIf { state.workoutIcons && it.main.source == MoveSource.HEALTH_CONNECT }
+            // Health Connect's longest session, else the first activity in the writing ("gym", "swimming").
+            val workout = moved[date]?.takeIf { state.workoutIcons }
             ContactFrame(
                 kind = frameKind(clip, isFuture),
                 label = RecapLabels.fullDate(date),

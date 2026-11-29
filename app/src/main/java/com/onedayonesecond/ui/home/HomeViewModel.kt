@@ -1,6 +1,7 @@
 package com.onedayonesecond.ui.home
 
-import com.onedayonesecond.data.Workout
+import com.onedayonesecond.journal.MovedDay
+import com.onedayonesecond.journal.PatternsCalculator
 import com.onedayonesecond.ui.theme.PeriodMark
 
 import kotlinx.coroutines.flow.map
@@ -51,8 +52,8 @@ data class HomeUiState(
     val galleryAccess: GalleryAccessLevel = GalleryAccessLevel.NONE,
     /** Period days (logged or expected) of the shown month, when the cycle is on. */
     val periods: Map<LocalDate, PeriodMark> = emptyMap(),
-    /** Each day's longest Health Connect workout, when "Workout next to your mood" is on. */
-    val workouts: Map<LocalDate, Workout> = emptyMap(),
+    /** Days moved, by Health Connect first and the writing as the fallback; empty with the switch off. */
+    val workouts: Map<LocalDate, MovedDay> = emptyMap(),
 )
 
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -78,7 +79,14 @@ class HomeViewModel(container: AppContainer) : ViewModel() {
 
     private val monthBody = _month.flatMapLatest { month ->
         val today = LocalDate.now()
-        container.bodySource.observe(month.atDay(1), month.atEndOfMonth(), today).map { data ->
+        val first = month.atDay(1)
+        val last = month.atEndOfMonth()
+        // Activities in the writing ("gym", "swimming"), for days Health Connect has no workout.
+        val writing = combine(
+            container.journal.observeEntriesBetween(first, last),
+            container.journal.observeTagsBetween(first, last),
+        ) { entries, tags -> PatternsCalculator.activitiesByDay(PatternsCalculator.validDayTags(entries, tags)) }
+        combine(container.bodySource.observe(first, last, today), writing) { data, activities ->
             val dates = (1..month.lengthOfMonth()).map { month.atDay(it) }
             val periods = data.cycleInfo(dates, today).mapNotNull { (date, info) ->
                 when {
@@ -87,11 +95,8 @@ class HomeViewModel(container: AppContainer) : ViewModel() {
                     else -> date to PeriodMark.LOGGED
                 }
             }.toMap()
-            val workouts = if (data.switches.workoutIcon) {
-                data.workouts.mapValues { (_, list) -> list.maxBy { it.minutes } }
-            } else {
-                emptyMap()
-            }
+            // Health Connect first, the writing as the fallback (the Moving rules).
+            val workouts = if (data.switches.workoutIcon) data.moved(dates, activities) else emptyMap()
             periods to workouts
         }
     }

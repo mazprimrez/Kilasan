@@ -58,6 +58,7 @@ import com.onedayonesecond.ui.theme.BackBar
 import com.onedayonesecond.ui.theme.BodyText
 import com.onedayonesecond.ui.theme.LineIcons
 import com.onedayonesecond.ui.theme.MetaText
+import com.onedayonesecond.ui.theme.RoseButton
 import com.onedayonesecond.ui.theme.Palette
 import com.onedayonesecond.ui.theme.ScreenPadding
 import com.onedayonesecond.ui.theme.SmallText
@@ -89,7 +90,7 @@ fun CycleScreen(
             val a = state.analysis
             when {
                 state.loading -> Unit
-                !state.enabled -> BodyText("Turn on “Cycle in your recap” in Settings → Health to see how each phase felt.")
+                !state.enabled -> CycleOff(viewModel::turnOn)
                 a == null || !a.hasData -> NoCycle { logging = true }
                 else -> Analysis(state, a, onLog = { logging = true })
             }
@@ -104,6 +105,20 @@ fun CycleScreen(
             onDismiss = { logging = false },
         )
     }
+}
+
+/** The cycle is switched off: what this page is, and one way to turn it on here. */
+@Composable
+private fun CycleOff(onTurnOn: () -> Unit) {
+    Text("See how your cycle and mood line up", style = AppType.Headline, color = Palette.Ink, modifier = Modifier.semantics { heading() })
+    BodyText(
+        "Kilasan doesn't track your cycle; it looks at how your days felt across it. Periods come from your cycle app through Health Connect, or from days you mark with the drop next to the mood.",
+        Modifier.padding(top = 8.dp),
+        color = Palette.Muted,
+    )
+    SmallText(CycleWords.DISCLAIMER, Modifier.padding(top = 12.dp))
+    RoseButton("Turn on", onTurnOn, Modifier.padding(top = 20.dp))
+    SmallText("Same as Settings → Health → Cycle in your recap. Turn it off there any time.", Modifier.padding(top = 12.dp))
 }
 
 @Composable
