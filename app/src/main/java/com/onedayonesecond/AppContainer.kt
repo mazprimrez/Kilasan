@@ -10,6 +10,8 @@ import com.onedayonesecond.books.BookLookup
 import com.onedayonesecond.books.BookSummaryGenerator
 import com.onedayonesecond.books.ThoughtProcessor
 import com.onedayonesecond.data.AppDatabase
+import androidx.room.withTransaction
+import com.onedayonesecond.data.BodyRepository
 import com.onedayonesecond.data.BookRepository
 import com.onedayonesecond.data.ClipRepository
 import com.onedayonesecond.data.ClipStorage
@@ -21,10 +23,15 @@ import com.onedayonesecond.data.JournalPrefs
 import com.onedayonesecond.data.JournalRepository
 import com.onedayonesecond.data.PendingBookRemovals
 import com.onedayonesecond.data.PendingDriveRemovals
+import com.onedayonesecond.health.HealthConnectSource
+import com.onedayonesecond.health.HealthSync
 import com.onedayonesecond.journal.EntryProcessor
 import com.onedayonesecond.journal.EntryTagger
 import com.onedayonesecond.journal.JournalActions
+import com.onedayonesecond.journal.BodySource
+import com.onedayonesecond.journal.PeriodMarks
 import com.onedayonesecond.journal.RecapGenerator
+import com.onedayonesecond.journal.SummarySoFar
 import com.onedayonesecond.location.PlaceFinder
 import com.onedayonesecond.media.PixelsExporter
 import com.onedayonesecond.ui.theme.AppMessages
@@ -70,7 +77,13 @@ class AppContainer(context: Context) {
     val entryProcessor by lazy { EntryProcessor(journal, ai) }
     val journalActions by lazy { JournalActions(appContext, journal, places, entryProcessor, appScope) }
     val entryTagger by lazy { EntryTagger(journal, ai) }
-    val recapGenerator by lazy { RecapGenerator(repository, journal, ai, journalPrefs) }
+    val body by lazy { BodyRepository(database.bodyDao(), { block -> database.withTransaction { block() } }) }
+    val healthConnect by lazy { HealthConnectSource(appContext) }
+    val healthSync by lazy { HealthSync(healthConnect, body, journalPrefs) }
+    val bodySource by lazy { BodySource(body, journalPrefs) }
+    val periodMarks by lazy { PeriodMarks(body, healthSync, messages, appScope) }
+    val recapGenerator by lazy { RecapGenerator(repository, journal, ai, journalPrefs, bodySource, healthSync) }
+    val summarySoFar by lazy { SummarySoFar(journal, recapGenerator, ai, journalPrefs, database.soFarDao()) }
     val bookLookup by lazy { BookLookup(newScratchFile = storage::newScratchFile) }
     val thoughtProcessor by lazy { ThoughtProcessor(books, ai) }
     val bookActions by lazy {
@@ -95,5 +108,5 @@ class AppContainer(context: Context) {
     val clipThumbnails by lazy { ClipThumbnails() }
     val driveAuth by lazy { DriveAuth(appContext) }
     val pendingDriveRemovals by lazy { PendingDriveRemovals(appContext) }
-    val driveBackup by lazy { DriveBackup(repository, pendingDriveRemovals, journal, books, pendingBookRemovals) }
+    val driveBackup by lazy { DriveBackup(repository, pendingDriveRemovals, journal, books, pendingBookRemovals, body) { healthSync.periodDaysChanged(it, it) } }
 }

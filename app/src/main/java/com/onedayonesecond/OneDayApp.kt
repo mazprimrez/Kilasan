@@ -5,6 +5,7 @@ import android.app.Application
 import androidx.media3.common.util.UnstableApi
 import com.onedayonesecond.work.BackfillWork
 import com.onedayonesecond.work.BookWork
+import com.onedayonesecond.work.HealthWork
 import com.onedayonesecond.work.JournalWork
 import com.onedayonesecond.work.Reminders
 import kotlinx.coroutines.FlowPreview
@@ -31,6 +32,7 @@ class OneDayApp : Application() {
         container.storage.clearReels()
 
         JournalWork.scheduleRecaps(this)
+        HealthWork.scheduleDaily(this)
         container.appScope.launch {
             // The daily reminder, at the time chosen in Settings, unless it is switched off there.
             if (container.journalPrefs.reminderEnabled.first()) {

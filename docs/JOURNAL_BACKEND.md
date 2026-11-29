@@ -13,7 +13,7 @@ so in plain words (see "Without a backend") and everything else works.
 
 ## The model
 
-All four endpoints use one model, named by one setting on the backend: the
+All the endpoints use one model, named by one setting on the backend: the
 environment variable `GEMINI_MODEL`, which defaults to `gemini-3.5-flash-lite`.
 Moving to a newer model is changing that value; the command is in the backend's
 README.
@@ -62,7 +62,7 @@ changing one line in `AppContainer`.
 
 ## The contract
 
-All four are `POST`. A reply outside 200–299 is an error; its body may be
+All are `POST`. A reply outside 200–299 is an error; its body may be
 `{"error": "…"}`. The backend also answers each path without the `/v1` prefix.
 
 The app treats 408, 429 and 5xx as "try again later" (the entry waits and is retried
@@ -71,14 +71,14 @@ The backend chooses its statuses with that in mind:
 
 | Status | When |
 | --- | --- |
-| 400 | An empty request, a recap request that is not a period with days, or a book summary request with fewer than three thoughts |
+| 400 | An empty request, a recap request that is not a period with days, a summary request without a `through` day in the period, or a book summary request with fewer than three thoughts |
 | 401, 403 | No Google token the backend accepts, or a token for another account |
 | 413 | Over 10 MB of audio or image, or 2 MB of recap or book summary request |
 | 415 | Not audio for `/transcribe`; not JPEG or PNG for `/extract-text` |
 | 422 | The model could not read this file, or declined to |
 | 429 | The model is busy |
 | 500 | The model name or the service account's access is wrong. Retried by the app, so entries recover once the setting is fixed |
-| 502 | The model's answer could not be used (cut short, not the agreed shape, a recap with no title or note, a book summary with no title, summary or points) |
+| 502 | The model's answer could not be used (cut short, not the agreed shape, a recap with no title, summary, note or anything to try, a blank period summary, a book summary with no title, summary or points) |
 | 503 | The model could not be reached |
 
 ### `POST /v1/transcribe`
@@ -126,11 +126,30 @@ Recap layout 2 (`schemaVersion: 2`). Body, `application/json`:
     }
   ],
   "days": [
-    {"date": "2026-11-21", "weekday": "Saturday", "mood": "GREAT", "place": "Kemang, Jakarta Selatan", "caption": "Tech Cantik!"}
+    {"date": "2026-11-21", "weekday": "Saturday", "mood": "GREAT", "place": "Kemang, Jakarta Selatan", "caption": "Tech Cantik!",
+     "workouts": [{"activity": "Strength", "minutes": 45, "source": "health_connect"},
+                  {"activity": "Walking", "minutes": null, "source": "writing"}],
+     "activeKcal": 380, "steps": 11240,
+     "phase": "LUTEAL", "cycleDay": 22}
   ],
+  "body": {
+    "usualMood": {"average": 3.4, "mood": "NEUTRAL", "days": 7},
+    "moved": {"days": 4, "fromHealthConnect": 3, "onlyInWriting": 1, "healthConnectSince": "2026-06-03"},
+    "movedVsOther": [
+      {"label": "Days you moved", "days": 4, "averageMood": 3.9, "mood": "GOOD", "relative": "a little above your usual"},
+      {"label": "Other days", "days": 3, "averageMood": 2.7, "mood": "NEUTRAL", "relative": "below your usual"}
+    ],
+    "activities": [{"activity": "Strength", "days": 3, "source": "health_connect"}],
+    "activeKcal": [
+      {"label": "over 350 kcal", "days": 2, "averageMood": 4.0, "mood": "GOOD", "relative": "above your usual"},
+      {"label": "150–350 kcal", "days": 1, "averageMood": null, "mood": null, "relative": null, "tooFew": true}
+    ],
+    "cycle": {"completeCycles": 3, "phases": [
+      {"phase": "LUTEAL", "days": 4, "averageMood": 2.9, "mood": "NEUTRAL", "relative": "a little below your usual"}
+    ]}
+  },
   "stats": {"daysKept": 7, "daysWritten": 7, "words": 412, "averageMood": 3.9},
-  "previousStats": {"daysKept": 4, "daysWritten": 4, "words": 70, "averageMood": 3.5},
-  "previousThreads": [{"title": "Deadline deck", "line": "Dimajuin Monday, ke-submit Wednesday."}]
+  "previousStats": {"daysKept": 4, "daysWritten": 4, "words": 70, "averageMood": 3.5}
 }
 ```
 
@@ -141,12 +160,23 @@ Recap layout 2 (`schemaVersion: 2`). Body, `application/json`:
   typed-out page (empty for a photo), cut to 4000 characters for a week, 1500 for a
   month and 400 for a year. `place` may be `null`.
 - `days` lists only days that have something: the mood (`ROUGH` … `GREAT` or `null`),
-  place and the second's caption.
+  place and the second's caption. Only when the user turned these on, a day may also
+  have any of: `workouts` (each `activity`, `minutes` or `null`, and `source`:
+  `health_connect`, or `writing` when it only comes from the day's tags), `activeKcal`
+  and `steps` (Health Connect daily totals, may be `null`), and `phase` (`PERIOD`,
+  `FOLLICULAR`, `FERTILE`, `OVULATION` or `LUTEAL`) with `cycleDay`, only when the user
+  allows the cycle in letters. Any of them may be missing or `null`.
+- `body` is `null`, or the phone's own stats for the period: the usual mood, how many
+  days they moved and from which source (with `healthConnectSince`), mood on days they
+  moved against other days, activities, mood by active-calorie band, and, with cycle
+  tracking allowed, mood by cycle phase (`cycle`, or `null`). A group with fewer than 2
+  days has a `null` mood and `tooFew: true`. The backend reads its keys loosely; the
+  number check walks it generically.
 - `stats` and `previousStats` are counted on the phone and only give the model
-  context; the recap's numbers are the phone's (see "What the app checks").
-  `previousStats` is `null` when there was nothing in the period before.
-- `previousThreads` are the threads of the previous period's recap if it is in
-  layout 2, so "On your mind" can say what carried over.
+  context; the model is told never to repeat their numbers.
+- **No sleep is read.** The old day fields `workout`, `sleepHours` and `cycle`, and the
+  old top-level `previousThreads`, may still come from older app versions: they are
+  accepted but not passed to the model, and nothing about sleep in `body` is either.
 
 Reply:
 
@@ -154,42 +184,80 @@ Reply:
 {
   "schemaVersion": 2,
   "title": "Minggu Tech Cantik",
-  "quote": {"text": "Akhirnya ngomong di Tech Cantik!", "date": "2026-11-21"},
-  "howYouFelt": {"text": "Dua hari gym (Mon, Tue) jadi mood terbaik; Wednesday, after 4 hours of sleep, the lowest.",
-                 "days": ["2026-11-16", "2026-11-17", "2026-11-18"]},
-  "threads": [{"title": "Tech Cantik", "line": "Prepared Wed, rehearsed Thu, spoke Sat, wrote about it Sun.",
-               "days": ["2026-11-18", "2026-11-19", "2026-11-21", "2026-11-22"]}],
-  "dayByDay": [{"date": "2026-11-16", "line": "Gym pagi, refactor payment module."}],
-  "wins": [{"text": "Spoke at Tech Cantik.", "date": "2026-11-21"}],
-  "stillOpen": [{"text": "Review PR Raka belum dikerjain.", "date": "2026-11-19"}],
+  "quote": {"text": "Capek banget minggu ini, tapi akhirnya ngomong di Tech Cantik and it went fine.",
+            "date": "2026-11-21", "days": ["2026-11-19", "2026-11-21"]},
+  "summary": "The week opened with gym on Monday and a deadlift PR on Tuesday. ... You gave the talk on Saturday.",
   "note": "One short paragraph, without a greeting.",
-  "question": "You wrote about comfort vs adrenaline. Which one were you looking for this week?",
-  "summary": "The week opened with gym on Monday and a deadlift PR on Tuesday. ... You gave the talk on Saturday."
+  "tries": ["You wrote that the walk after the talk cleared your head. Try one on a weekday evening."],
+  "body": {"finding": "Your most active days were your best ones",
+           "lines": ["Your three strength days were all good ones; the quieter days were the ones you wrote about the launch."]}
 }
 ```
 
+That is all the letter fills: the title, the quote, "… in short" (`summary`), "A note
+for you" (`note`), "Something to try" (`tries`, one or two short suggestions drawn
+from the entries, never a chore) and "Your body" (`body.finding` as the heading,
+`body.lines` as up to two sentences). The old chapters (`howYouFelt`, `threads`,
+`dayByDay`, `wins`, `stillOpen`, `question`) are gone from the reply.
+
 `summary` is one paragraph of what happened, in time order, naming concrete days,
 people and events, with no numbers, advice or judgement (3–6 sentences for a week, up
-to 8 for a month or year); Patterns shows it under "The week, in short". Which people
-and topics came up is counted on the phone from `/tag` (the recap used to return
-`topPeople`/`topTopics`; it no longer does, and the app ignores them in old letters).
-`dayByDay` is empty for a year. Before it answers, the backend
+to 8 for a month or year). `body` ties mood to movement and, when sent, the cycle, as
+patterns and never causes, with no diagnosis, medical claims, advice, calorie targets
+or period predictions (see the prompt). Before it answers, the backend
 (`backend/app/recap.py`):
 
 - **parses** the model's answer with a Pydantic model. If it does not parse (or
-  `title`, `note`, `question` or `summary` is blank) it asks once more with the errors fed back,
-  then answers 502;
-- **checks the quote**: it must be an exact, continuous piece of one entry's text on
-  `quote.date` (only whitespace may differ, and quotation marks around it are
-  ignored). If not, it asks once more with that error fed back; if the quote is still
-  wrong, it picks a sentence from the entries itself;
-- **checks every date**: a day in `howYouFelt.days`, a thread's `days`, `dayByDay`,
-  `wins` and `stillOpen` must be inside the period and a day with entries. Days that
-  are not are removed; a thread with no day left, and a win or open item with a bad
-  date, is dropped;
-- cuts threads to 4, wins to 3, open items to 4.
+  `title`, `note` or `summary` is blank, or there is nothing in `tries`) it asks once
+  more with the errors fed back, then answers 502;
+- **tidies the quote**: the quote is the period in the user's voice, paraphrased or
+  combined from their lines, not necessarily word for word. Quotation marks around it
+  are dropped, it is cut at a word past 280 characters, and `days` keeps only days with
+  entries in the period; `date` is the claimed day if real, else the last real day it
+  draws on, else the last day with entries. A missing or too short quote is replaced
+  with a sentence picked from the entries;
+- **checks every number in `body`**. The allowed numbers are every number in the
+  request's `body` (values, and digits inside its strings, such as "over 350 kcal",
+  "150–350 kcal" or a date), each day's workout `minutes`, `activeKcal`, `steps` and
+  `cycleDay`, and the day of the month and the year of every date in the period. Each
+  digit run in `body.finding` and `body.lines` is read with thousands separators
+  ("11,240" is 11240; "11.240" may be either 11240 or 11.24) and decimals. A sentence
+  with a number that is not allowed makes the backend ask once more, naming the
+  sentences and numbers; if they are still there, just those sentences are dropped (a
+  dropped finding becomes `""`). Number words ("three days") are not checked;
+- **empties `body`** (`{"finding": "", "lines": []}`) when the request's `body` is
+  `null` or missing, whatever the model wrote;
+- cuts `tries` to 2 and `body.lines` to 2.
 
-So one recap is at most three model calls.
+So one recap is at most three model calls: the first, one retry for the shape, and one
+for the numbers.
+
+### `POST /v1/summary`
+
+"November so far, in short": one paragraph for a week, month or year still in
+progress, asked for again as the user writes more. Body: the same JSON as `/v1/recap`
+(checked the same way), plus:
+
+```json
+{"soFar": true, "through": "2026-11-18"}
+```
+
+`through` is the last day the summary covers, from `start` to `end`, and at least one
+entry must be on or before it; otherwise the answer is 400. Only the entries and the
+days' `date`, `weekday`, `mood`, `place` and `caption` up to `through` reach the model;
+`body`, the days' health fields, `stats`, `previousStats` and `previousThreads` are left
+out.
+
+Reply: `{"summary": "One paragraph of what has happened so far, in time order."}`.
+
+The prompt is [`backend/prompts/summary.md`](../backend/prompts/summary.md): plain
+English (quoted words may stay in their language), specific (names, places, topics
+from the entries), neutral about days without entries ("the 4th and the 9th have no
+entry"), no advice, no numbers other than dates, no medical claims, about 60–90 words
+for a week and 90–140 for a month or year so far, written as an ongoing period. The
+backend (`backend/app/summary.py`) squashes whitespace into one paragraph. A blank or
+unreadable answer is asked for once more, then answered with 502. The usage log line
+has `feature: "summary"`.
 
 ### `POST /v1/tag`
 
@@ -240,13 +308,23 @@ call per request; the usage log line has `feature: "tag"`.
 
 The prompt is a file of its own, [`backend/prompts/recap.md`](../backend/prompts/recap.md),
 so it can be tuned without touching code. Its rules: show what reading day by day
-does not (patterns, threads, things left open), be specific over generic, invent
-nothing, no diagnosis, no to-dos, and write in plain English even though the entries
-mix Indonesian and English (the quote stays word for word, untranslated). "How you felt" only states a pattern that holds on two or more days,
-or says the period was steady. The note must mention at least two specific things
-from the period and may name a pattern the writer might not want to see; lines that
-would fit anyone's week ("it's okay to be tired") are ruled out. The question is open and
-built from something they wrote. The quote is never translated.
+does not, be specific over generic, invent nothing, no diagnosis, no to-do list, and
+write in plain English even though the entries mix Indonesian and English (the quote
+is in their own voice and language mix, untranslated). Days without entries are
+described neutrally ("the 4th and the 9th have no entry", never "you missed"). The
+note must mention at least two specific things from the period and may name a pattern
+the writer might not want to see; lines that would fit anyone's week ("it's okay to be
+tired") are ruled out. `tries` are invitations drawn from what they wrote, not chores,
+goals or advice about diet, training or the cycle. The quote may paraphrase or combine
+their lines from across the period, but adds nothing they did not write.
+
+The body chapter: only numbers given in the document, never a computed one; patterns,
+not causes (no "lifted", "made", "caused", "because of"); "quieter days", never
+"lazy"; never "mostly" from an average; nothing about a group with fewer than 2 days;
+no "all year" when Health Connect starts mid-period. Medical words (PMS, luteal phase,
+hormones) are fine, but no diagnosis, medical claims, cycle or training advice, calorie
+targets or period predictions; active calories are Health Connect's estimate; the cycle
+is mentioned only when `phase` or `body.cycle` is sent.
 
 ### `POST /v1/book-recap`
 
@@ -322,10 +400,11 @@ The backend does not leave those rules to the prompt alone:
 
 ## What the app checks for itself
 
-- **The quote**, a second time. The app looks for the backend's quote in that
-  period's entries (ignoring case, spacing and quotation marks). If it is not there,
-  the app takes a sentence from the entries itself. A recap never shows words the
-  user did not write. (`JournalMath.verifyQuote`.)
+- **The quote's days**, a second time. The quote may be a paraphrase, so its words
+  are not checked against the entries; its days are, the same way the backend does,
+  and without a quote worth showing the app takes a sentence from the entries itself
+  (`JournalMath.writtenQuote`). Drawn from more than one day, it is credited to the
+  period: "You, this week", "You, in November".
 - **Every number.** "Since last week" is worked out on the phone from its own counts
   (`SinceLast`): "went up from 3 to 7", "went down from 7 to 5", "stayed at 7", and no
   comparison at all when the period before had no days kept ("Your first week in
@@ -418,3 +497,12 @@ logged on a book for its summary are sent to the backend, and from there to the 
 project the backend is deployed to). The backend keeps nothing: it does not store or
 log what it is sent, only that a request came and how it ended. Ordinary photos are
 never sent. The "It's a notebook page" switch says so where the choice is made.
+
+Workouts, active calories, steps and the cycle phase go to a recap only as daily
+totals and the phone's own comparisons (see `days` and `body` above), and only when
+the user turned them on (the cycle only when they allow it in letters). Sleep is not
+sent, and the backend ignores it if an older app version sends it. The period summary
+(`/v1/summary`) gets none of these, only the entries and the days' moods, places and
+captions. Health
+Connect records themselves never leave the phone: Kilasan reads them, keeps the daily
+totals, and backs those up only to the user's own Drive.

@@ -323,4 +323,64 @@ object LineIcons {
         moveTo(12f, 10f); lineTo(12f, 14f)
         dot(12f, 16.8f)
     }
+    /** An icon drawn from SVG path data, in the 1.6 stroke of the mood faces and the design's body icons. */
+    private fun svg(name: String, vararg paths: String, width: Float = 1.6f, filled: Boolean = false): ImageVector =
+        ImageVector.Builder(name, 24.dp, 24.dp, 24f, 24f).apply {
+            paths.forEach { d ->
+                addPath(
+                    pathData = PathParser().parsePathString(d).toNodes(),
+                    fill = if (filled) SolidColor(Color.Black) else null,
+                    stroke = if (filled) null else SolidColor(Color.Black),
+                    strokeLineWidth = width,
+                    strokeLineCap = StrokeCap.Round,
+                    strokeLineJoin = StrokeJoin.Round,
+                )
+            }
+        }.build()
+
+    private fun circle(cx: Float, cy: Float, r: Float) =
+        "M${cx - r} ${cy}a$r $r 0 1 0 ${2 * r} 0a$r $r 0 1 0 ${-2 * r} 0z"
+
+    private const val DROP = "M12 3.5c-2.8 3.6-6 7.3-6 10.5a6 6 0 0 0 12 0c0-3.2-3.2-6.9-6-10.5z"
+
+    /** A period day not marked: an outline drop. */
+    val Drop = svg("Drop", DROP)
+
+    /** A period day: a filled drop. */
+    val DropFilled = svg("DropFilled", DROP, filled = true)
+
+    /** The health line: Health Connect's numbers for a day. */
+    val Heart = svg("Heart", "M12 20s-7-4.4-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.6-7 10-7 10z")
+
+    // Workouts: the longest session of a day, beside its mood.
+    val Strength = svg("Strength", "M6.5 7v10M17.5 7v10M3.5 9.5v5M20.5 9.5v5M6.5 12h11")
+    val Running = svg(
+        "Running",
+        circle(15f, 4.5f, 1.7f),
+        "M13.5 8.5L10.5 13l3.5 2.5-1.2 5M13.5 8.5l2.8 3H19.5M10.5 13l-1.8 2.2H5",
+    )
+    val Walking = svg(
+        "Walking",
+        circle(13f, 4.5f, 1.7f),
+        "M12 8.5l-2 5 2.2 2.5v4.5M12 8.5l1.6 3.8 3 1.4M10 13.5l-2.5 7",
+    )
+    val Swimming = svg(
+        "Swimming",
+        circle(16.5f, 7f, 1.7f),
+        "M6 12.5l4.5-3 3.5 3M3 16.5c1.5 1.2 3 1.2 4.5 0s3-1.2 4.5 0 3 1.2 4.5 0 3-1.2 4.5 0" +
+            "M3 20.5c1.5 1.2 3 1.2 4.5 0s3-1.2 4.5 0 3 1.2 4.5 0 3-1.2 4.5 0",
+    )
+    val Cycling = svg(
+        "Cycling",
+        circle(6f, 16.5f, 3.5f),
+        circle(18f, 16.5f, 3.5f),
+        circle(14.5f, 4.5f, 1.7f),
+        "M6 16.5l3.5-6.5h5.5M18 16.5l-3-6.5M9.5 10l3 6.5H6",
+    )
+    val Yoga = svg(
+        "Yoga",
+        circle(12f, 4.5f, 1.7f),
+        "M12 7.5v5.5M5.5 10.5l6.5 2.5 6.5-2.5M6.5 19c2.2-.8 3.8-3 5.5-6 1.7 3 3.3 5.2 5.5 6M5 19.5h14",
+    )
+    val Pulse = svg("Pulse", "M3 12h4l2.5-5.5 4.5 11 2.5-5.5H21")
 }

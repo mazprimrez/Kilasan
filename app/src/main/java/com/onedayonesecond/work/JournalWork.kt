@@ -70,19 +70,19 @@ object JournalWork {
     }
 
     /**
-     * A check every night, a little after [RecapRules.NIGHT]. It writes whichever recap
-     * is due and missing: the week's on Sunday, the month's on the 1st, the year's on
-     * 31 December.
+     * A check every night, a little after [RecapRules.WRITE_AT]. It writes whichever recap
+     * is due and missing: the week's on Monday, the month's on the 1st, the year's on
+     * 1 January.
      */
     fun scheduleRecaps(context: Context) {
         val now = LocalDateTime.now()
-        var next = now.toLocalDate().atTime(RecapRules.NIGHT).plusMinutes(5)
+        var next = now.toLocalDate().atTime(RecapRules.WRITE_AT).plusMinutes(5)
         if (!next.isAfter(now)) next = next.plusDays(1)
         val request = PeriodicWorkRequestBuilder<RecapWorker>(Duration.ofDays(1))
             .setInitialDelay(Duration.between(now, next))
             .build()
         WorkManager.getInstance(context)
-            .enqueueUniquePeriodicWork(RECAPS_NIGHTLY, ExistingPeriodicWorkPolicy.KEEP, request)
+            .enqueueUniquePeriodicWork(RECAPS_NIGHTLY, ExistingPeriodicWorkPolicy.UPDATE, request)
     }
 
     /** After a night offline: try again as soon as there is a connection. */

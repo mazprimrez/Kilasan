@@ -78,7 +78,11 @@ data class Entry(
 data class Recap(
     @PrimaryKey val key: String,
     val title: String,
-    /** One sentence taken word for word from the user's own entries. */
+    /**
+     * The period in the user's voice: one or two sentences paraphrased or combined from
+     * their entries (older recaps: one sentence word for word). [quoteDate] is the day it
+     * draws on most; the letter's `quoteDays` lists them all.
+     */
     val quote: String,
     val quoteDate: LocalDate,
     /**
@@ -187,5 +191,37 @@ object JournalSchema {
             "`taggedAt` INTEGER NOT NULL, `sourceHash` TEXT NOT NULL)",
         "CREATE INDEX IF NOT EXISTS `index_entry_tags_entryId` ON `entry_tags` (`entryId`)",
         "CREATE INDEX IF NOT EXISTS `index_entry_tags_kind_value` ON `entry_tags` (`kind`, `value`)",
+    )
+
+    /**
+     * Version 7 adds the cycle and Health Connect tables. New tables only. The
+     * statements must match app/schemas/.../7.json; a unit test compares them.
+     */
+    val MIGRATION_6_7_SQL = listOf(
+        "CREATE TABLE IF NOT EXISTS `cycle_days` (`date` INTEGER NOT NULL, `flow` TEXT NOT NULL, " +
+            "`source` TEXT NOT NULL, `updatedAt` INTEGER NOT NULL, PRIMARY KEY(`date`))",
+        "CREATE TABLE IF NOT EXISTS `health_days` (`date` INTEGER NOT NULL, `workoutMinutes` INTEGER NOT NULL, " +
+            "`workouts` INTEGER NOT NULL, `workoutKinds` TEXT NOT NULL, `steps` INTEGER, `sleepMinutes` INTEGER, " +
+            "`readAt` INTEGER NOT NULL, PRIMARY KEY(`date`))",
+    )
+
+    val MIGRATION_7_8_SQL = listOf(
+        "CREATE TABLE IF NOT EXISTS `period_days` (`date` INTEGER NOT NULL, `flow` TEXT, `hcRecordId` TEXT, " +
+            "`source` TEXT NOT NULL, `updatedAt` INTEGER NOT NULL, PRIMARY KEY(`date`))",
+        // Days marked by hand carry over; "unspecified" becomes no flow, cleared days go.
+        "INSERT OR REPLACE INTO `period_days` (`date`, `flow`, `hcRecordId`, `source`, `updatedAt`) " +
+            "SELECT `date`, CASE WHEN `flow` IN ('LIGHT', 'MEDIUM', 'HEAVY') THEN `flow` ELSE NULL END, NULL, 'kilasan', `updatedAt` " +
+            "FROM `cycle_days` WHERE `source` = 'manual' AND `flow` IN ('UNSPECIFIED', 'LIGHT', 'MEDIUM', 'HEAVY')",
+        "DROP TABLE IF EXISTS `cycle_days`",
+        // A cache of Health Connect, read again on the next sync.
+        "DROP TABLE IF EXISTS `health_days`",
+        "CREATE TABLE IF NOT EXISTS `health_days` (`date` INTEGER NOT NULL, `activeKcal` INTEGER, `steps` INTEGER, " +
+            "`readAt` INTEGER NOT NULL, PRIMARY KEY(`date`))",
+        "CREATE TABLE IF NOT EXISTS `workouts` (`hcId` TEXT NOT NULL, `date` INTEGER NOT NULL, `type` TEXT NOT NULL, " +
+            "`startTime` INTEGER NOT NULL, `minutes` INTEGER NOT NULL, `source` TEXT NOT NULL, PRIMARY KEY(`hcId`))",
+        "CREATE INDEX IF NOT EXISTS `index_workouts_date` ON `workouts` (`date`)",
+        "UPDATE `entry_tags` SET `value` = 'Tired' WHERE `kind` = 'topic' AND lower(trim(`value`)) = 'sleep'",
+        "CREATE TABLE IF NOT EXISTS `so_far_summaries` (`key` TEXT NOT NULL, `text` TEXT NOT NULL, `through` INTEGER NOT NULL, " +
+            "`sourceHash` TEXT NOT NULL, `writtenAt` INTEGER NOT NULL, PRIMARY KEY(`key`))",
     )
 }

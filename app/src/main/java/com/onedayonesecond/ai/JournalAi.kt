@@ -36,6 +36,9 @@ interface JournalAi {
 
     /** The topics, habits and people of up to 20 entries (see `TagRequest`). */
     suspend fun tag(request: JSONObject): JSONObject
+
+    /** "… so far, in short": a summary of a period still going (see `SummarySoFar`). */
+    suspend fun writeSummary(request: JSONObject): JSONObject = throw AiNotConfiguredException()
 }
 
 /** The backend answered, but with an error. [retryable] means trying later may work. */
@@ -74,6 +77,9 @@ class BackendJournalAi(baseUrl: String, private val tokens: AccessTokens) : Jour
 
     override suspend fun tag(request: JSONObject): JSONObject =
         post("/v1/tag", "application/json; charset=UTF-8") { request.toString().toByteArray(Charsets.UTF_8) }
+
+    override suspend fun writeSummary(request: JSONObject): JSONObject =
+        post("/v1/summary", "application/json; charset=UTF-8") { request.toString().toByteArray(Charsets.UTF_8) }
 
     private fun JSONObject.text(): String = optString("text").trim()
 

@@ -1,5 +1,9 @@
 package com.onedayonesecond.ui.home
 
+import com.onedayonesecond.journal.Activities
+import com.onedayonesecond.ui.body.vector
+import com.onedayonesecond.ui.theme.PeriodMark
+
 import android.Manifest
 import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -41,6 +45,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.onedayonesecond.ui.cycle.LogPeriodSheet
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.media3.common.util.UnstableApi
 import com.onedayonesecond.data.ClipEntity
@@ -74,6 +79,8 @@ fun HomeScreen(
     val state by viewModel.state.collectAsStateWithLifecycle()
     var showDeniedHint by remember { mutableStateOf(false) }
     var adding by remember { mutableStateOf(false) }
+    var loggingPeriod by remember { mutableStateOf(false) }
+    val periodLog by viewModel.periodLog.collectAsStateWithLifecycle()
 
     // Finding past days that have videos means reading the gallery index, which
     // needs permission. It is only asked for when the user taps "Find videos".
@@ -142,6 +149,14 @@ fun HomeScreen(
             place = state.todayPlace,
             hasClip = state.hasClipToday,
             onDismiss = { adding = false },
+            onPeriod = if (periodLog.first) {
+                {
+                    adding = false
+                    loggingPeriod = true
+                }
+            } else {
+                null
+            },
             onRecord = {
                 adding = false
                 onRecord(today)
@@ -162,6 +177,16 @@ fun HomeScreen(
                 adding = false
                 onOpenDay(today)
             },
+        )
+    }
+
+    if (loggingPeriod) {
+        LogPeriodSheet(
+            date = today,
+            today = today,
+            periodDays = periodLog.second,
+            onSave = viewModel::savePeriod,
+            onDismiss = { loggingPeriod = false },
         )
     }
 }
@@ -254,6 +279,16 @@ private fun MonthSheet(
         val isToday = date == today
         // A day that already has a clip is done; only empty days are offered gallery videos.
         val hasGalleryVideos = clip == null && (state.galleryCounts[date] ?: 0) > 0
+        val period = state.periods[date] ?: PeriodMark.NONE
+        val workout = state.workouts[date]
+        val bodyWords = listOfNotNull(
+            when (period) {
+                PeriodMark.LOGGED -> "period day"
+                PeriodMark.EXPECTED -> "period expected"
+                PeriodMark.NONE -> null
+            },
+            workout?.let { "moved: ${it.type.lowercase()}, ${it.minutes} minutes, from Health Connect" },
+        )
         ContactFrame(
             kind = when {
                 clip != null -> FrameKind.Kept
@@ -271,11 +306,13 @@ private fun MonthSheet(
                 isToday -> "Today, no second yet"
                 hasGalleryVideos -> "No second, videos in your gallery"
                 else -> "No second"
-            },
+            }.let { (listOf(it) + bodyWords).joinToString(", ") },
             number = "%02d".format(date.dayOfMonth),
             today = isToday,
             mood = mood,
             marked = hasGalleryVideos,
+            period = period,
+            workout = workout?.let { Activities.iconOfWorkout(it.type).vector() },
             onClick = { onDayClick(date) },
             modifier = cell,
         ) {

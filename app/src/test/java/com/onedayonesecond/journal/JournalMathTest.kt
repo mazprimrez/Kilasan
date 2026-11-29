@@ -30,21 +30,30 @@ class JournalMathTest {
     // The quote
 
     @Test
-    fun `a quote that is in an entry is accepted, with the day it was written`() {
-        val quote = JournalMath.verifyQuote("It was the first quiet morning in weeks.", days, claimedDate = sunday)
-        assertEquals("It was the first quiet morning in weeks." to saturday, quote)
+    fun `a paraphrased quote is kept as written, with the days it draws on`() {
+        val quote = JournalMath.writtenQuote("Coffee first, then a quiet morning.", sunday, listOf(saturday, sunday), days)
+        assertEquals(JournalMath.RecapQuote("Coffee first, then a quiet morning.", sunday, listOf(saturday, sunday)), quote)
     }
 
     @Test
-    fun `quotation marks, case and spacing do not stop a match, and the entry's own spelling is kept`() {
-        val quote = JournalMath.verifyQuote("“coffee before work. it was the first quiet morning”", days, null)
-        assertEquals("Coffee before work. It was the first quiet morning" to saturday, quote)
+    fun `quotation marks and spacing are tidied and days without entries are dropped`() {
+        val noEntries = LocalDate.of(2026, 11, 13)
+        val quote = JournalMath.writtenQuote("  “Tired,   but\nfine.”", noEntries, listOf(noEntries, saturday), days)
+        // The claimed day has no entries, so the last real day it draws on stands in.
+        assertEquals(JournalMath.RecapQuote("Tired, but fine.", saturday, listOf(saturday)), quote)
     }
 
     @Test
-    fun `a quote the model made up is rejected`() {
-        assertNull(JournalMath.verifyQuote("Every day is a gift.", days, saturday))
-        assertNull("too short to be a quote", JournalMath.verifyQuote("Tired", days, sunday))
+    fun `a quote naming no real day is dated to the last day with entries`() {
+        assertEquals(sunday, JournalMath.writtenQuote("A week of coffee and quiet.", null, emptyList(), days)?.date)
+    }
+
+    @Test
+    fun `a missing or too short quote is no quote, and a long one is cut at a word`() {
+        assertNull(JournalMath.writtenQuote("", null, emptyList(), days))
+        assertNull(JournalMath.writtenQuote("Tired", sunday, emptyList(), days))
+        val long = JournalMath.writtenQuote("kata ".repeat(100), sunday, emptyList(), days)!!.text
+        assertTrue(long.length <= 281 && long.endsWith("kata…"))
     }
 
     @Test
@@ -154,7 +163,7 @@ class JournalMathTest {
         val entries = listOf(
             com.onedayonesecond.data.Entry(id = 1, date = saturday, createdAt = 0, type = com.onedayonesecond.data.EntryType.WRITTEN, text = "Coffee."),
         )
-        val request = RecapRequest.build(period, entries, days, PeriodStats(3, 1, 40, 2.5), emptyList(), name = " Eza ")
+        val request = RecapRequest.build(period, entries, days, PeriodStats(3, 1, 40, 2.5), name = " Eza ")
 
         assertEquals("week", request.getString("period"))
         assertEquals("week-2026-11-09", request.getString("key"))
@@ -176,11 +185,11 @@ class JournalMathTest {
             com.onedayonesecond.data.Entry(date = saturday, createdAt = 0, type = com.onedayonesecond.data.EntryType.WRITTEN, text = "x".repeat(10_000)),
         )
         val summary = listOf(DaySummary(saturday, texts = listOf("x".repeat(10_000)), entryCount = 1))
-        fun sentLength(period: RecapPeriod) = RecapRequest.build(period, long, summary, null, emptyList(), "")
+        fun sentLength(period: RecapPeriod) = RecapRequest.build(period, long, summary, null, "")
             .getJSONArray("entries").getJSONObject(0).getString("text").length
         assertEquals(4000, sentLength(RecapPeriod.weekOf(saturday)))
         assertEquals(400, sentLength(RecapPeriod.Year(2026)))
-        assertTrue(RecapRequest.build(RecapPeriod.Year(2026), long, summary, null, emptyList(), "").isNull("previousStats"))
+        assertTrue(RecapRequest.build(RecapPeriod.Year(2026), long, summary, null, "").isNull("previousStats"))
     }
 
     @Test

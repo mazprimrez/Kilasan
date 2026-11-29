@@ -1,5 +1,8 @@
 package com.onedayonesecond.ui.home
 
+import com.onedayonesecond.data.Workout
+import com.onedayonesecond.ui.theme.PeriodMark
+
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.first
 import androidx.lifecycle.ViewModel
@@ -24,6 +27,8 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import com.onedayonesecond.data.PeriodDay
+import com.onedayonesecond.data.PeriodFlow
 import java.time.LocalDate
 import java.time.YearMonth
 
@@ -44,6 +49,10 @@ data class HomeUiState(
     /** Days that have gallery videos but no clip yet, newest first. */
     val unusedGalleryDays: List<LocalDate> = emptyList(),
     val galleryAccess: GalleryAccessLevel = GalleryAccessLevel.NONE,
+    /** Period days (logged or expected) of the shown month, when the cycle is on. */
+    val periods: Map<LocalDate, PeriodMark> = emptyMap(),
+    /** Each day's longest Health Connect workout, when "Workout next to your mood" is on. */
+    val workouts: Map<LocalDate, Workout> = emptyMap(),
 )
 
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -51,6 +60,7 @@ data class HomeUiState(
 class HomeViewModel(container: AppContainer) : ViewModel() {
 
     private val prefs = container.journalPrefs
+    private val periodMarks = container.periodMarks
 
     private val repository: ClipRepository = container.repository
     private val scanner: GalleryScanner = container.galleryScanner
@@ -66,9 +76,37 @@ class HomeViewModel(container: AppContainer) : ViewModel() {
         container.journal.observeMetaBetween(month.atDay(1), month.atEndOfMonth())
     }
 
-    // Clips and moods travel together, which keeps the big combine below at five flows.
-    private val monthDays = combine(monthClips, monthMoods) { clips, metas ->
-        clips to metas.mapNotNull { meta -> meta.mood?.let { meta.date to it } }.toMap()
+    private val monthBody = _month.flatMapLatest { month ->
+        val today = LocalDate.now()
+        container.bodySource.observe(month.atDay(1), month.atEndOfMonth(), today).map { data ->
+            val dates = (1..month.lengthOfMonth()).map { month.atDay(it) }
+            val periods = data.cycleInfo(dates, today).mapNotNull { (date, info) ->
+                when {
+                    info.periodDay == null -> null
+                    info.expected -> date to PeriodMark.EXPECTED
+                    else -> date to PeriodMark.LOGGED
+                }
+            }.toMap()
+            val workouts = if (data.switches.workoutIcon) {
+                data.workouts.mapValues { (_, list) -> list.maxBy { it.minutes } }
+            } else {
+                emptyMap()
+            }
+            periods to workouts
+        }
+    }
+
+    /** For Add → Period: whether the cycle is on, and every period day, for the Log period sheet. */
+    val periodLog: StateFlow<Pair<Boolean, List<PeriodDay>>> = LocalDate.now().let { today ->
+        container.bodySource.observe(today, today, today).map { it.switches.cycleEnabled to it.periodDays }
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), false to emptyList())
+
+    fun savePeriod(mark: Map<LocalDate, PeriodFlow?>, remove: Set<LocalDate>) =
+        periodMarks.save(mark, remove, LocalDate.now())
+
+    // Clips, moods and the body travel together, which keeps the big combine below at five flows.
+    private val monthDays = combine(monthClips, monthMoods, monthBody) { clips, metas, body ->
+        Triple(clips, metas.mapNotNull { meta -> meta.mood?.let { meta.date to it } }.toMap(), body)
     }
 
     private val galleryState = combine(gallery, galleryAccess) { byDate, access -> byDate to access }
@@ -81,7 +119,7 @@ class HomeViewModel(container: AppContainer) : ViewModel() {
         repository.observeAll(),
         galleryState,
         todayPlace,
-    ) { month, (clips, moods), all, (galleryByDate, access), todayPlace ->
+    ) { month, (clips, moods, body), all, (galleryByDate, access), todayPlace ->
         val today = LocalDate.now()
         val clipDates = all.mapTo(HashSet()) { it.date }
         HomeUiState(
@@ -101,6 +139,8 @@ class HomeViewModel(container: AppContainer) : ViewModel() {
                 .filter { it !in clipDates && !it.isAfter(today) }
                 .sortedDescending(),
             galleryAccess = access,
+            periods = body.first,
+            workouts = body.second,
         )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), HomeUiState())
 

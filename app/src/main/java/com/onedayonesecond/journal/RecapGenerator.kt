@@ -5,11 +5,13 @@ import com.onedayonesecond.ai.AiNotConfiguredException
 import com.onedayonesecond.ai.AiSignInNeededException
 import com.onedayonesecond.ai.JournalAi
 import com.onedayonesecond.data.ClipRepository
+import com.onedayonesecond.data.DayMeta
 import com.onedayonesecond.data.JournalPrefs
 import com.onedayonesecond.data.JournalRepository
 import com.onedayonesecond.data.Recap
 import com.onedayonesecond.data.RecapFailure
 import com.onedayonesecond.data.RecapFailureReason
+import com.onedayonesecond.health.HealthSync
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -25,6 +27,10 @@ class RecapGenerator(
     private val journal: JournalRepository,
     private val ai: JournalAi,
     private val prefs: JournalPrefs,
+    /** Movement, active calories and the cycle. Null leaves recaps as they were before these existed. */
+    private val bodySource: BodySource? = null,
+    /** Reads Health Connect first, when it may be read with the app closed. */
+    private val healthSync: HealthSync? = null,
     private val now: () -> Long = System::currentTimeMillis,
 ) {
 
@@ -54,11 +60,30 @@ class RecapGenerator(
 
     val isConfigured: Boolean get() = ai.isConfigured
 
+    private fun dates(start: LocalDate, end: LocalDate): List<LocalDate> =
+        generateSequence(start) { it.plusDays(1) }.takeWhile { !it.isAfter(end) }.toList()
+
+    /** The activities named in each day's tags from [start] to [end]: the writing side of Moving. */
+    private suspend fun writing(start: LocalDate, end: LocalDate): Map<LocalDate, List<String>> =
+        PatternsCalculator.activitiesByDay(
+            PatternsCalculator.validDayTags(journal.entriesBetween(start, end), journal.tagsBetween(start, end)),
+        )
+
     /** Every day from [start] to [end] that has a clip, a mood, a place or an entry. */
-    suspend fun summaries(start: LocalDate, end: LocalDate): List<DaySummary> {
+    suspend fun summaries(start: LocalDate, end: LocalDate): List<DaySummary> = summaries(start, end, null, emptyMap())
+
+    private suspend fun summaries(
+        start: LocalDate,
+        end: LocalDate,
+        body: BodyData?,
+        writing: Map<LocalDate, List<String>>,
+    ): List<DaySummary> {
         val clipsByDay = clips.clipsBetween(start, end).associateBy { it.date }
         val metaByDay = journal.metaBetween(start, end).associateBy { it.date }
         val entriesByDay = journal.entriesBetween(start, end).groupBy { it.date }
+        val today = LocalDate.now()
+        val moved = body?.moved(dates(start, end), writing).orEmpty()
+        val cycle = if (body?.switches?.cycleInLetters == true) body.cycleInfo(dates(start, end), today) else emptyMap()
         return (clipsByDay.keys + metaByDay.keys + entriesByDay.keys).sorted().map { date ->
             val entries = entriesByDay[date].orEmpty()
             DaySummary(
@@ -69,6 +94,10 @@ class RecapGenerator(
                 place = metaByDay[date]?.placeName,
                 texts = entries.mapNotNull { it.text?.trim()?.ifEmpty { null } },
                 entryCount = entries.size,
+                moved = moved[date]?.activities.orEmpty(),
+                activeKcal = body?.health?.get(date)?.activeKcal,
+                steps = body?.health?.get(date)?.steps,
+                cycle = cycle[date],
             )
         }
     }
@@ -116,7 +145,13 @@ class RecapGenerator(
     private suspend fun write(period: RecapPeriod): Outcome {
         val entries = journal.entriesBetween(period.start, period.end)
         val metas = journal.metaBetween(period.start, period.end)
-        val days = summaries(period.start, period.end)
+        // Best effort: if Health Connect may be read with the app closed, today's workout
+        // is in. Otherwise the totals from the last time the app was open are used.
+        healthSync?.sync(foreground = false)
+        val today = LocalDate.now()
+        val bodyData = bodySource?.load(period.start, period.end, today)
+        val writing = writing(period.start, period.end)
+        val days = summaries(period.start, period.end, bodyData, writing)
         val written = days.count { it.entryCount > 0 }
         if (!RecapRules.hasEnough(written)) return Outcome.NotEnough(written)
         if (!ai.isConfigured) return Outcome.NotSetUp
@@ -124,16 +159,16 @@ class RecapGenerator(
         val before = period.previous()
         val previousDays = summaries(before.start, before.end)
         val previousStats = previousDays.takeIf { it.isNotEmpty() }?.let(PeriodStats::of)
-        val previousLetter = journal.recap(before.key)
-            ?.takeIf { it.schemaVersion >= Recap.LAYOUT_V2 }
-            ?.let { RecapLetter.decode(it.json) }
+        val moods = metas.mapNotNull { meta -> meta.mood?.let { meta.date to it } }.toMap()
+        val body = bodyData?.summary(dates(period.start, period.end), moods, writing, today)?.takeIf { !it.isEmpty }
         val request = RecapRequest.build(
             period = period,
             entries = entries,
             days = days,
             previous = previousStats,
-            previousThreads = previousLetter?.threads.orEmpty(),
             name = prefs.name.first(),
+            body = body,
+            cycleInLetters = bodyData?.switches?.cycleInLetters == true,
         )
 
         val draft = try {
@@ -150,21 +185,26 @@ class RecapGenerator(
             return Outcome.Failed(e.message ?: "The letter could not be written.")
         } ?: return Outcome.Failed("The letter came back empty.")
 
-        // The backend already holds the quote to the entries; this is the second guard.
-        // If it is not in them, one is taken from them directly.
-        val quote = JournalMath.verifyQuote(draft.quote, days, draft.quoteDate)
-            ?: JournalMath.fallbackQuote(days)
+        // The quote may paraphrase or combine the user's lines; only its days are checked.
+        // Without one worth showing, a sentence is taken from the entries directly.
+        val quote = JournalMath.writtenQuote(draft.quote, draft.quoteDate, draft.quoteDays, days)
+            ?: JournalMath.fallbackQuote(days)?.let { (text, date) -> JournalMath.RecapQuote(text, date, listOf(date)) }
         val letter = withNumbers(draft.letter, period, days, previousStats, earliest())
+            .copy(quoteDays = quote?.days.orEmpty())
         journal.replaceRecap(
             Recap(
                 key = period.key,
                 title = draft.title,
-                quote = quote?.first.orEmpty(),
-                quoteDate = quote?.second ?: period.end,
+                quote = quote?.text.orEmpty(),
+                quoteDate = quote?.date ?: period.end,
                 json = letter.encode(),
                 createdAt = now(),
                 schemaVersion = Recap.LAYOUT_V2,
-                sourceHash = RecapSource.hash(entries, metas.associate { it.date to it.mood }),
+                sourceHash = RecapSource.hash(
+                    entries,
+                    metas.associate { it.date to it.mood },
+                    bodyData?.cycle?.flows?.let { RecapSource.periodsOf(it, period.start, period.end) }.orEmpty(),
+                ),
                 entryCount = entries.size,
             ),
         )

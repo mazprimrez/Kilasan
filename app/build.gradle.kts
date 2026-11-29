@@ -20,7 +20,9 @@ fun localString(name: String): String =
 
 android {
     namespace = "com.onedayonesecond"
-    compileSdk = 35
+    // 37 because Health Connect needs at least 36 to compile against. Only the APIs the
+    // code can see change; targetSdk below decides how the app behaves on the phone.
+    compileSdk = 37
 
     defaultConfig {
         applicationId = "com.onedayonesecond"
@@ -119,6 +121,13 @@ dependencies {
     implementation(libs.play.services.auth)
     implementation(libs.play.services.location)
     implementation(libs.mlkit.barcode.scanning)
+    implementation(libs.androidx.health.connect)
+
+    constraints {
+        implementation(libs.kotlinx.serialization.core) {
+            because("Room 2.8's MigrationTestHelper reads schemas with kotlinx-serialization 1.8")
+        }
+    }
 
     testImplementation(libs.junit)
     testImplementation(libs.org.json)

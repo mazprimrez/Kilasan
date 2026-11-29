@@ -1,5 +1,7 @@
 package com.onedayonesecond.ui.settings
 
+import com.onedayonesecond.health.HealthConnectStatus
+
 import com.onedayonesecond.ui.theme.ProgressLine
 import com.onedayonesecond.journal.EntryTagger
 import android.Manifest
@@ -62,6 +64,7 @@ import com.onedayonesecond.ui.backup.BackupViewModel
 import com.onedayonesecond.ui.compile.CompileViewModel
 import com.onedayonesecond.ui.theme.ActionRow
 import com.onedayonesecond.ui.theme.AppDialog
+import com.onedayonesecond.ui.theme.BodyText
 import com.onedayonesecond.ui.theme.AppType
 import com.onedayonesecond.ui.theme.BackBar
 import com.onedayonesecond.ui.theme.Hairline
@@ -115,7 +118,13 @@ fun SettingsScreen(
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
         canNotify = context.canNotify()
         canLocate = viewModel.hasLocationPermission
+        viewModel.refreshHealth()
     }
+    val healthConnect = remember { (context.applicationContext as com.onedayonesecond.OneDayApp).container.healthConnect }
+    val healthLauncher = rememberLauncherForActivityResult(healthConnect.requestPermissionsContract()) {
+        viewModel.healthPermissionsChanged()
+    }
+    var confirmingDelete by rememberSaveable { mutableStateOf(false) }
 
     val notificationLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestPermission(),
@@ -147,7 +156,7 @@ fun SettingsScreen(
                 ActionRow(
                     "When letters arrive",
                     onClick = null,
-                    subtitle = "Weekly on Sunday night, monthly on the 1st, yearly on 31 December",
+                    subtitle = "The day after each period ends: weekly on Monday, monthly on the 1st, yearly on 1 January",
                     icon = LineIcons.Letter,
                 )
             }
@@ -165,10 +174,10 @@ fun SettingsScreen(
                     trailing = { Chevron() },
                 )
                 SwitchRow(
-                    "Show people in Patterns",
+                    "Show people in Recap",
                     state.showPeople,
                     viewModel::setShowPeople,
-                    subtitle = "The names you write about, and how often they come up",
+                    subtitle = "Names you mention, counted by day. Only on this phone",
                     icon = LineIcons.Person,
                 )
                 state.tagging?.let { progress -> TaggingRow(progress, state.taggingStopped, viewModel::setTaggingStopped) }
@@ -237,6 +246,24 @@ fun SettingsScreen(
                 )
             }
 
+            Section("Health") {
+                HealthSection(
+                    health = state.health,
+                    onConnect = {
+                        if (state.health.status == HealthConnectStatus.AVAILABLE) {
+                            healthLauncher.launch(healthConnect.permissionsToRequest())
+                        } else {
+                            context.openHealthConnectStore()
+                        }
+                    },
+                    onWorkoutIcon = viewModel::setWorkoutIcon,
+                    onHealthLine = viewModel::setHealthLine,
+                    onCycle = viewModel::setCycleEnabled,
+                    onCycleInLetters = viewModel::setCycleInLetters,
+                    onDelete = { confirmingDelete = true },
+                )
+            }
+
             Section("Backup") {
                 ActionRow(
                     "Google Drive",
@@ -272,6 +299,25 @@ fun SettingsScreen(
                 )
             }
             Spacer(Modifier.height(16.dp))
+        }
+    }
+
+    if (confirmingDelete) {
+        AppDialog(
+            onDismiss = { confirmingDelete = false },
+            title = "Delete period days marked in Kilasan?",
+            buttons = {
+                TextAction("Cancel", { confirmingDelete = false }, color = Palette.Ink)
+                TextAction("Delete", {
+                    confirmingDelete = false
+                    viewModel.deleteMarkedPeriodDays()
+                })
+            },
+        ) {
+            BodyText(
+                "The ${state.health.markedHere} day${if (state.health.markedHere == 1) "" else "s"} you marked here go, " +
+                    "and so do the records Kilasan wrote to Health Connect. Periods from your cycle app stay.",
+            )
         }
     }
 
@@ -316,6 +362,88 @@ private fun Section(title: String, first: Boolean = false, content: @Composable 
 }
 
 /** At the end of a row that opens a page of its own. */
+/**
+ * Settings → Health: the Health Connect row, the four switches, and deleting the days
+ * marked here. Without Health Connect, a short note says what is missing; nothing breaks.
+ */
+@Composable
+private fun HealthSection(
+    health: HealthSettings,
+    onConnect: () -> Unit,
+    onWorkoutIcon: (Boolean) -> Unit,
+    onHealthLine: (Boolean) -> Unit,
+    onCycle: (Boolean) -> Unit,
+    onCycleInLetters: (Boolean) -> Unit,
+    onDelete: () -> Unit,
+) {
+    val connected = health.status == HealthConnectStatus.AVAILABLE && health.access.any
+    ActionRow(
+        "Health Connect",
+        onConnect,
+        subtitle = health.summary,
+        icon = LineIcons.Heart,
+        trailing = { Chevron() },
+    )
+    if (!connected) {
+        Text(
+            if (health.status != HealthConnectStatus.AVAILABLE) {
+                "Without Health Connect there's no workout icon or health line. You can still mark period days by hand."
+            } else {
+                "Not connected yet: no workout icon or health line until Kilasan may read them."
+            },
+            style = AppType.Small,
+            color = Palette.Muted,
+            modifier = Modifier.padding(start = 72.dp, end = ScreenPadding, bottom = 8.dp),
+        )
+    }
+    SwitchRow(
+        "Workout next to your mood",
+        health.switches.workoutIcon,
+        onWorkoutIcon,
+        subtitle = "A small line icon for the day’s longest workout",
+        icon = LineIcons.Strength,
+    )
+    SwitchRow(
+        "Health line on each day",
+        health.switches.healthLine,
+        onHealthLine,
+        subtitle = "Workout and steps under the cycle line",
+        icon = LineIcons.Pulse,
+    )
+    SwitchRow(
+        "Cycle in your recap",
+        health.switches.cycleEnabled,
+        onCycle,
+        subtitle = "Periods from your cycle app, through Health Connect. Mark days here only if you don’t use one",
+        icon = LineIcons.Drop,
+    )
+    SwitchRow(
+        "Use your cycle in letters",
+        health.switches.cycleInLetters && health.switches.cycleEnabled,
+        onCycleInLetters,
+        subtitle = "The letter writer only sees which phase each day was in",
+        icon = LineIcons.Letter,
+        enabled = health.switches.cycleEnabled,
+    )
+    if (health.markedHere > 0) {
+        TextAction(
+            "Delete period days marked in Kilasan",
+            onDelete,
+            Modifier.padding(start = 60.dp, top = 4.dp),
+        )
+    }
+}
+
+/** Health Connect's page in the Play Store, for phones that don't have it built in. */
+private fun Context.openHealthConnectStore() {
+    val intent = Intent(Intent.ACTION_VIEW, Uri.parse("market://details?id=com.google.android.apps.healthdata"))
+    try {
+        startActivity(intent)
+    } catch (e: android.content.ActivityNotFoundException) {
+        startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://play.google.com/store/apps/details?id=com.google.android.apps.healthdata")))
+    }
+}
+
 @Composable
 private fun Chevron() {
     Icon(LineIcons.ChevronRight, contentDescription = null, tint = Palette.Muted, modifier = Modifier.size(20.dp))
@@ -412,7 +540,7 @@ private fun Context.openAppSettings() {
 }
 
 /**
- * How far tagging entries for Patterns has got: a progress line while older entries
+ * How far tagging entries for your recaps has got: a progress line while older entries
  * are still being tagged, and Stop or Resume. Tagging carries on when the page is left.
  */
 @Composable
@@ -425,7 +553,7 @@ private fun TaggingRow(progress: EntryTagger.Progress, stopped: Boolean, onStopp
     }
     Column {
         ActionRow(
-            "Tags for Patterns",
+            "Tags for your recaps",
             onClick = null,
             subtitle = subtitle,
             icon = LineIcons.Bars,

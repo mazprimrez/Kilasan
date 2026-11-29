@@ -84,9 +84,6 @@ data class TagCount(
         get() = (1..12).map { month -> days.count { it.monthValue == month } }
 }
 
-/** A habit with the average mood on the days it was done and on the other days with a mood. */
-data class HabitCount(val tag: TagCount, val onHabitDays: MoodAverage?, val otherDays: MoodAverage?)
-
 enum class Versus { ABOVE, BELOW, SAME }
 
 /** The average mood on the days a topic came up, against the usual mood of the span. */
@@ -135,8 +132,10 @@ data class Patterns(
     /** The average mood of the span: what "usual" means on this screen. */
     val usualMood: MoodAverage?,
     val previousUsualMood: MoodAverage?,
+    /** Topics, and habits that are not about moving. Activities live in [activities]. */
     val topics: List<TagCount>,
-    val habits: List<HabitCount>,
+    /** The activities each day's tags name (gym, run, freediving…): the writing side of Moving. */
+    val activities: Map<LocalDate, List<String>>,
     /** Empty when Settings says not to show people. */
     val people: List<TagCount>,
     val moodAndTopics: List<TopicMood>,
@@ -150,7 +149,11 @@ data class Patterns(
     val sinceLast: List<SinceLast.Line>,
 ) {
     /** Patterns are shown once something came up on at least [PatternsCalculator.MIN_DAYS] days. */
-    val hasEnough: Boolean get() = topics.isNotEmpty() || habits.isNotEmpty() || people.isNotEmpty()
+    val hasEnough: Boolean get() = topics.isNotEmpty() || people.isNotEmpty() || activities.size >= MIN_DAYS_FOR_ACTIVITIES
+
+    private companion object {
+        const val MIN_DAYS_FOR_ACTIVITIES = 2
+    }
 }
 
 /**
@@ -185,12 +188,16 @@ class PatternsCalculator(private val zone: ZoneId = ZoneId.systemDefault()) {
         val previousMoods = input.moods.filterKeys { it in previous }
         val usual = MoodAverage.of(moods.values)
 
-        val validTags = validTags(input)
-        fun counts(kind: String): List<TagCount> = countTags(kind, validTags, span, previous)
+        val validTags = validDayTags(input.entries, input.tags)
+        fun counts(tags: List<DayTag>): List<TagCount> = countTags(tags, span, previous)
 
-        val topics = counts(EntryTag.KIND_TOPIC)
-        val habits = counts(EntryTag.KIND_HABIT)
-        val people = if (includePeople) counts(EntryTag.KIND_PERSON) else emptyList()
+        // Habits that are not about moving count as topics; activities go to Moving.
+        val topicLike = validTags.filter {
+            (it.kind == EntryTag.KIND_TOPIC || it.kind == EntryTag.KIND_HABIT) && !Activities.isActivity(it.value)
+        }.map { it.copy(kind = EntryTag.KIND_TOPIC) }
+        val topics = counts(topicLike)
+        val people = if (includePeople) counts(validTags.filter { it.kind == EntryTag.KIND_PERSON }) else emptyList()
+        val activities = activitiesByDay(validTags.filter { it.date in span })
 
         return Patterns(
             period = period,
@@ -205,14 +212,7 @@ class PatternsCalculator(private val zone: ZoneId = ZoneId.systemDefault()) {
             usualMood = usual,
             previousUsualMood = MoodAverage.of(previousMoods.values),
             topics = topics.take(MAX_TOPICS),
-            habits = habits.take(MAX_HABITS).map { habit ->
-                val on = habit.days.toSet()
-                HabitCount(
-                    tag = habit,
-                    onHabitDays = MoodAverage.of(moods.filterKeys { it in on }.values)?.takeIf { it.days >= MIN_DAYS },
-                    otherDays = MoodAverage.of(moods.filterKeys { it !in on }.values)?.takeIf { it.days >= MIN_DAYS },
-                )
-            },
+            activities = activities,
             people = people.take(MAX_PEOPLE),
             moodAndTopics = moodAndTopics(topics, moods, usual),
             moodByWeekday = DayOfWeek.entries.map { weekday ->
@@ -225,7 +225,7 @@ class PatternsCalculator(private val zone: ZoneId = ZoneId.systemDefault()) {
             },
             dayParts = dayParts(entries, span.start.monthValue..span.end.monthValue),
             dayPartHalves = if (period is RecapPeriod.Year) halves(entries, span) else emptyList(),
-            places = places(input.places.filterKeys { it in span }, moods),
+            places = places(placesByDay(entries, input.places.filterKeys { it in span }), moods),
             words = words(entries, if (includePeople) emptySet() else namesOf(validTags, EntryTag.KIND_PERSON)),
             sinceLast = listOfNotNull(
                 SinceLast.change("Days with entries", previousEntries.map { it.date }.distinct().size, entries.map { it.date }.distinct().size),
@@ -235,25 +235,9 @@ class PatternsCalculator(private val zone: ZoneId = ZoneId.systemDefault()) {
         )
     }
 
-    /** A tag with the day it belongs to. */
-    private data class DayTag(val date: LocalDate, val kind: String, val value: String)
-
-    /** Tags whose entry is still there and still has the words they were made from. */
-    private fun validTags(input: Input): List<DayTag> {
-        val entries = input.entries.associateBy { it.id }
-        val hashes = HashMap<Long, String?>()
-        return input.tags.mapNotNull { tag ->
-            if (tag.kind == EntryTag.KIND_NONE || tag.value.isBlank()) return@mapNotNull null
-            val entry = entries[tag.entryId] ?: return@mapNotNull null
-            val hash = hashes.getOrPut(entry.id) { TagHash.of(entry.text) }
-            if (hash != tag.sourceHash) null else DayTag(entry.date, tag.kind, tag.value.trim())
-        }
-    }
-
-    private fun countTags(kind: String, tags: List<DayTag>, span: DateSpan, previous: DateSpan): List<TagCount> {
-        val ofKind = tags.filter { it.kind == kind }
+    private fun countTags(tags: List<DayTag>, span: DateSpan, previous: DateSpan): List<TagCount> {
         // Names are compared ignoring case; the spelling used most is the one shown.
-        val groups = ofKind.groupBy { it.value.lowercase() }
+        val groups = tags.groupBy { it.value.lowercase() }
         return groups.values.map { group ->
             val name = group.groupingBy { it.value }.eachCount().entries
                 .sortedWith(compareByDescending<Map.Entry<String, Int>> { it.value }.thenBy { it.key })
@@ -304,9 +288,19 @@ class PatternsCalculator(private val zone: ZoneId = ZoneId.systemDefault()) {
         return listOf(first, dayParts(entries.filter { it.date.monthValue >= 7 }, 7..last))
     }
 
-    private fun places(places: Map<LocalDate, String>, moods: Map<LocalDate, Mood>): List<PlaceMood> =
-        places.filterValues { it.isNotBlank() }.entries
-            .groupBy({ it.value.trim() }, { it.key })
+    /** Every place of each day: the day's own, and each entry's. A day can have several. */
+    private fun placesByDay(entries: List<Entry>, dayPlaces: Map<LocalDate, String>): Map<LocalDate, Set<String>> {
+        val all = HashMap<LocalDate, MutableSet<String>>()
+        dayPlaces.forEach { (date, name) -> if (name.isNotBlank()) all.getOrPut(date) { LinkedHashSet() } += name.trim() }
+        entries.forEach { e -> e.placeName?.takeIf { it.isNotBlank() }?.let { all.getOrPut(e.date) { LinkedHashSet() } += it.trim() } }
+        return all
+    }
+
+    private fun places(places: Map<LocalDate, Set<String>>, moods: Map<LocalDate, Mood>): List<PlaceMood> =
+        places.entries
+            .flatMap { (date, names) -> names.map { it to date } }
+            .groupBy({ it.first }, { it.second })
+            .mapValues { (_, days) -> days.distinct() }
             .map { (name, days) ->
                 PlaceMood(name, days.size, MoodAverage.of(days.mapNotNull { moods[it] })?.takeIf { it.days >= MIN_DAYS })
             }
@@ -332,11 +326,43 @@ class PatternsCalculator(private val zone: ZoneId = ZoneId.systemDefault()) {
     }
 
     companion object {
+
+        /** A tag with the day it belongs to. */
+        data class DayTag(val date: LocalDate, val kind: String, val value: String)
+
+        /**
+         * Tags whose entry is still there and still has the words they were made from.
+         * "Sleep" reads as "Tired": the word meant being tired, and Kilasan does not read sleep.
+         */
+        fun validDayTags(entries: List<Entry>, tags: List<EntryTag>): List<DayTag> {
+            val byId = entries.associateBy { it.id }
+            val hashes = HashMap<Long, String?>()
+            return tags.mapNotNull { tag ->
+                if (tag.kind == EntryTag.KIND_NONE || tag.value.isBlank()) return@mapNotNull null
+                val entry = byId[tag.entryId] ?: return@mapNotNull null
+                val hash = hashes.getOrPut(entry.id) { TagHash.of(entry.text) }
+                if (hash != tag.sourceHash) return@mapNotNull null
+                val value = tag.value.trim().let { if (tag.kind == EntryTag.KIND_TOPIC && it.equals("Sleep", true)) "Tired" else it }
+                DayTag(entry.date, tag.kind, value)
+            }
+        }
+
+        /** The activities named by each day's topic and habit tags. */
+        fun activitiesByDay(tags: List<DayTag>): Map<LocalDate, List<String>> =
+            tags.filter { (it.kind == EntryTag.KIND_TOPIC || it.kind == EntryTag.KIND_HABIT) && Activities.isActivity(it.value) }
+                .groupBy({ it.date }, { it.value })
+                .mapValues { (_, names) -> names.distinctBy { it.lowercase() } }
+
+        /** Each day's topics (habits that are not activities included), for topics per cycle phase. */
+        fun topicsByDay(tags: List<DayTag>): Map<LocalDate, List<String>> =
+            tags.filter { (it.kind == EntryTag.KIND_TOPIC || it.kind == EntryTag.KIND_HABIT) && !Activities.isActivity(it.value) }
+                .groupBy({ it.date }, { it.value })
+                .mapValues { (_, names) -> names.distinctBy { it.lowercase() } }
+
         /** Nothing that rests on fewer days than this is shown. */
         const val MIN_DAYS = 2
 
         const val MAX_TOPICS = 8
-        const val MAX_HABITS = 5
         const val MAX_PEOPLE = 8
         const val MAX_PLACES = 6
         const val MAX_WORDS = 12

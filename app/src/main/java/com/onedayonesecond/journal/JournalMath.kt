@@ -15,6 +15,12 @@ data class DaySummary(
     val texts: List<String> = emptyList(),
     /** How many entries of any kind the day has, including photos with no words. */
     val entryCount: Int = 0,
+    /** The activities of the day (Health Connect first, the writing as the fallback). */
+    val moved: List<Activity> = emptyList(),
+    val activeKcal: Int? = null,
+    val steps: Int? = null,
+    /** Where the day sits in the cycle, only when letters may use the cycle. */
+    val cycle: CycleDayInfo? = null,
 )
 
 /** The numbers a recap compares with the period before. */
@@ -60,30 +66,39 @@ object JournalMath {
     fun moodCounts(moods: Collection<Mood?>): Map<Mood, Int> =
         Mood.entries.associateWith { mood -> moods.count { it == mood } }
 
+    /** A recap's quote: the words, the day they draw on most, and every day they draw on. */
+    data class RecapQuote(val text: String, val date: LocalDate, val days: List<LocalDate>)
+
     /**
-     * Makes sure a recap's quote really is the user's own words. The model is asked
-     * for a sentence copied from an entry, but it may tidy or invent one, and a letter
-     * that puts words in the writer's mouth is worse than one with a plainer quote.
+     * The model's quote, tidied, with only real days kept. The quote is the user's voice
+     * but not necessarily their exact words: a paraphrase, or a few of their lines put
+     * together. The backend already tidies it; this is the second guard.
      *
-     * @return the quote and the day it was written, or null if no entry contains it.
+     * Days that are not days with entries are dropped. The main day is the claimed one if
+     * it is real, else the last real day it draws on, else the last day with entries.
+     *
+     * @return null when there is no quote worth showing (missing, or too short).
      */
-    fun verifyQuote(quote: String, days: Collection<DaySummary>, claimedDate: LocalDate?): Pair<String, LocalDate>? {
-        val wanted = squash(quote.trim().trim('"', '“', '”', '\''))
-        if (wanted.length < MIN_QUOTE_LENGTH) return null
-        val ordered = days.sortedBy { if (it.date == claimedDate) 0 else 1 }
-        for (day in ordered) {
-            for (text in day.texts) {
-                val squashed = squash(text)
-                val at = squashed.indexOf(wanted, ignoreCase = true)
-                // Returned as the entry spells it, not as the model did.
-                if (at >= 0) return squashed.substring(at, at + wanted.length) to day.date
-            }
+    fun writtenQuote(
+        quote: String,
+        claimedDate: LocalDate?,
+        claimedDays: Collection<LocalDate>,
+        days: Collection<DaySummary>,
+    ): RecapQuote? {
+        var text = squash(quote.trim().trim('"', '“', '”', '\'', '‘', '’'))
+        if (text.length < MIN_QUOTE_LENGTH) return null
+        if (text.length > MAX_WRITTEN_QUOTE_LENGTH) {
+            val cut = text.take(MAX_WRITTEN_QUOTE_LENGTH)
+            text = (if (' ' in cut) cut.substringBeforeLast(' ') else cut).trimEnd(' ', ',', ';', ':') + "…"
         }
-        return null
+        val written = days.filter { it.entryCount > 0 }.map { it.date }.toSet()
+        val real = (claimedDays + listOfNotNull(claimedDate)).filter { it in written }.distinct().sorted()
+        val date = claimedDate?.takeIf { it in written } ?: real.lastOrNull() ?: written.maxOrNull() ?: return null
+        return RecapQuote(text, date, real.ifEmpty { listOf(date) })
     }
 
     /**
-     * A quote to fall back on when the model's is not really in the entries: the first
+     * A quote to fall back on when the model sent none worth showing: the first
      * sentence of reasonable length from the longest entry.
      */
     fun fallbackQuote(days: Collection<DaySummary>): Pair<String, LocalDate>? {
@@ -114,6 +129,7 @@ object JournalMath {
 
     private const val MIN_QUOTE_LENGTH = 8
     private const val MAX_QUOTE_LENGTH = 160
+    private const val MAX_WRITTEN_QUOTE_LENGTH = 280
 }
 
 /** Turns what the phone's geocoder knows about a spot into a short name such as "Kemang, Jakarta Selatan". */

@@ -85,17 +85,21 @@ Bottom bar with 4 tabs: **Days**, **Recaps**, **Books**, **Reel**.
 ```
 Days (calendar)
  ├─ tap a kept day ─────────▶ Day page ──⋯──▶ Day options sheet
+ │                            ├─ Period row: tap marks the day, hold ─▶ Log period sheet
+ │                            └─ Cycle line ─▶ Your cycle and mood
  │                                          ├─ Replace this second ─▶ Camera
  │                                          ├─ Move to another day ─▶ Move dialog
  │                                          ├─ Edit caption / Change place
  │                                          └─ Delete this second (undo + Recently deleted)
  └─ Add to today ──▶ Add sheet
                       ├─ Record today's second ─▶ Camera ─▶ Trim ─▶ Today page (saved toast + Undo)
-                      └─ Write / Voice note / Photo / Draw with S Pen
+                      └─ Write / Voice note / Photo / Draw with S Pen / Period (cycle on)
 Recaps (per year, swipe between years)
- ├─ Year recap ─▶ Year page
+ ├─ Year recap ─▶ Recap (Year)
  ├─ Year in pixels ─▶ Pixels page ─▶ Download PNG
- └─ Month rows (expand to weeks) ─▶ Month recap / Week recap
+ ├─ Your cycle and mood (cycle on) ─▶ Cycle screen
+ └─ Month rows (expand to weeks) ─▶ Recap (Month) / Recap (Week)
+      (one Recap screen, Week / Month / Year tabs; there is no Patterns screen)
 Books
  ├─ + ─▶ Add a book (search / scan barcode / add by hand) ─▶ added toast + Undo
  ├─ Reading now row ─▶ Book page ──▶ Summary and review ideas
@@ -113,6 +117,10 @@ Settings (the gear on every tab)
  ├─ Reel: Text on each second ─▶ Show (date, caption, place), Font, Position,
  │        Reel length to start with (Year / 30 days / Week) · Saves to
  ├─ Places: Tag entries with a place (switch)
+ ├─ Health: Health Connect ─▶ permissions · Workout next to your mood · Health line
+ │          on each day · Cycle in your recap · Use your cycle in letters (all off
+ │          by default) · Delete period days marked in Kilasan
+ ├─ Recaps: Write recaps for past weeks and months · Show people in Recap · Tags
  ├─ Backup: Google Drive ─▶ Back up now, Restore from Drive
  └─ Your data: Recently deleted · About Kilasan
 ```
@@ -127,11 +135,18 @@ Settings (the gear on every tab)
 - Calendar grid, Monday first, portrait tiles (~60 dp tall), day number bottom-left.
   - Kept: Blush fill. Missed: hairline outline. Today: 2 dp Rose ring. Future: number only.
   - Accessibility label is the full date: "Saturday, 14 November 2026".
+  - With the cycle on, a drop sits top-end of the tile in a Paper circle: filled
+    Rose = a period day, dashed = period expected. With "Workout next to your mood"
+    on, Health Connect's longest workout shows as its line icon. The label adds
+    "period day" / "period expected" / "moved: strength training, 55 minutes, from
+    Health Connect".
 - One Rose button "Add to today" above the tab bar.
 ### Add to today (bottom sheet or screen)
 - Title "Add to today", meta "Monday, 16 November, Kemang".
 - Rose button "Record today's second" → existing camera flow.
-- Rows: Write, Voice note, Photo ("Notebook pages are typed out for you"), Draw with S Pen.
+- Rows: Write, Voice note, Photo ("Notebook pages are typed out for you"), Draw with S Pen,
+  and with the cycle on (not for days ahead) Period, "Mark period days and flow",
+  which opens the Log period sheet.
 ### Camera and Trim (existing, restyle only)
 - Camera: up-to-5-seconds progress, front/back switch, "Gallery" import, place under the date.
 - Trim: portrait looping preview, 1-second window on a filmstrip, optional caption,
@@ -141,6 +156,14 @@ Settings (the gear on every tab)
 - Header row: portrait clip on the left (~210 × 373 dp). Right column, top to bottom:
   mood face (tap to change), big day number, month, weekday (Muted), caption,
   place (Muted, bottom-aligned with the clip).
+- With the cycle on, a Period row sits under the mood: "Mark period" or "Period ·
+  light". Tap marks or unmarks the day (snackbar "My period started. Cycle day 1."
+  with Undo); hold opens the Log period sheet. Read-only for days ahead.
+- Under the header, two quiet lines, each only when it has something to say:
+  the cycle line ("Cycle day 21 · luteal", "Period day 4", "Period 3 days late"; a
+  drop icon and a chevron, opens Your cycle and mood) and, with "Health line on each
+  day" on, the health line from Health Connect ("55 min strength training · 6,738
+  steps", today "So far: 1,538 steps"; the workout's icon, else a heart). Never sleep.
 - Entries below as plain rows separated by hairlines, each with a Muted line
   "09:40, written" / "13:05, voice note" / "18:20, from my notebook" / "21:30, S Pen" / "2 photos".
 - Today with no mood yet: dashed circle with "+" instead of the face, and a
@@ -169,48 +192,58 @@ undo, and it stays in Recently deleted for 30 days."). Close button at the botto
   default focus. (`ClipMoveRules` / `ClipAlreadyExistsException` already cover the logic.)
 ### Recaps tab (new)
 - Big year number (84 sp) with an arrow and swipe to earlier years.
-- The year's recap (title + quote), then "Year in pixels", then "Patterns" (this
-  year: opens on the week under way; an earlier year: opens on that year).
+- The year's recap (title + quote), then "Year in pixels", then with the cycle on
+  "Your cycle and mood" ("How each phase felt, across 4 cycles").
 - "Months and weeks": one row per month (tap → month recap) with an expand toggle
   "4 weeks" that shows week chips ("9 to 15 Nov", tap → week recap). The current
-  month says "Letter arrives on 1 December"; the current week chip says "on Sunday".
-### Week / Month / Year recap (one shared layout, recap layout 2)
-White, one rose action, hairlines between chapters, no cards. Top to bottom
-(`ui/recaps/RecapScreen.kt`, chapters in `RecapLetterChapters.kt`):
-1. Back bar with a ⋯ menu ("Write this recap again"), Week / Month / Year tabs, the
-   period with previous and next arrows, the title (28 sp).
-2. The quote, word for word from an entry, slanted, + "You, on Saturday".
-3. One picture of the days: week = 7 portrait frames, month = calendar of small frames,
-   each with a thin mood bar under it ("The bar under each day is your mood. Darker is
-   a harder day."); the week's frames keep the small face too. Year = small pixel
-   preview linking to Year in pixels. Then "Play this week, 7 seconds".
-4. **How you felt**: 1–2 sentences on a mood pattern tied to days, with the days as
-   chips. Only a pattern that holds on 2+ days, otherwise "steady". Month and year add
-   the usual mood of each weekday as 7 mood-coloured cells, worked out on the phone.
-5. **On your mind**: 2–4 threads that ran across days, each a title, a line and the
-   days as chips ("Mon · Tue · Fri"); a chip opens that day. An event with a before
-   and an after is one thread. A folded "Day by day" row opens the old one line per
-   day (week and month only).
-6. **Wins**: 2–3 concrete things, each with its day (tap opens the day).
-7. **Still open**: things that sounded unfinished, each linking to its day. Left out
-   when there are none. No checkboxes.
-8. **A note for you**: "Dear Eza," + one short paragraph naming at least two specific
-   things and saying something true, not only comforting.
-9. **A question for next week/month/year**: one open question built from an entry.
-10. **Since last week/month/year**: counted on the phone (`SinceLast`): "went up from
-    3 to 7", "went down from 7 to 5", "stayed at 7" with the same/up/down icon; mood as
-    a face and a word ("Your average mood was good, up from neutral"; never "mostly"). With no previous period with days kept: "Your
-    first week in Kilasan." (or "Nothing was kept last week to compare with." after a
-    gap) and this period's totals.
-11. Year: **Where you were**.
-12. **Patterns** (every scale): one sentence ("Public speaking and Work came up most,
-    on 4 days each."), the top 3 topics as small bars with "4 days" in mono (every
-    value tied for the top in Rose, the rest deeper blush), and "Open Patterns", which
-    opens Patterns for the same period. Counted live from the tags, so a letter
-    written before tags existed still gets it. Before anything has come up on 2 days:
-    "Patterns show up after a few days." and the link only. (This replaced "Who and
-    what came up most"; old letters' `topPeople`/`topTopics` are ignored.)
-13. Footer: "A reflection from your own entries, not therapy."
+  month says "Letter arrives on 1 December"; the current week says "Monday" (its letter arrives then).
+### Recap (`ui/recaps/`, one screen for week, month and year)
+One screen replaces the old recap page and the old Patterns screen. White, hairlines
+between sections, no cards. Route `recap/{periodKey}`. Every heading and sentence of
+the counted sections comes from templates (`journal/PatternsText.kt`,
+`BodyWords`, `CycleWords`), never from the model; every number is counted on the phone.
+
+Top: back bar "Recap" with a ⋯ menu ("Write this recap again"), Week / Month / Year
+tabs, the period with arrows (next is off until that period has begun): "16–22
+November 2026", "1–31 October 2026", "January–29 November 2026"; a period under way
+ends ", so far".
+
+**Finished**, in this fixed order:
+1. Title (from the letter, 28 sp), the counted line ("From 1 to 31 October: 10 days
+   with entries, 10 entries. Counted on your phone."), the quote, slanted on Blush
+   Tint: the period in my own voice, paraphrased or combined from my entries, with
+   "You, on 12 October ›" (one day) or "You, this week" (several).
+2. "… in short", label "Summary · what happened, in order.": the letter's summary.
+3. The counted sections:
+   - **Week**: *Your week* (7 frames head 7 columns, Topics and People rows with a
+     Rose dot on each day; the workout icon on a frame when that switch is on),
+     *Your body*, *When*, *Since last week*.
+   - **Month**: *Mood by weekday*, *Topics*, *Mood and topics*, *Your body*,
+     *People*, *When*, *Places*, *Words*.
+   - **Year**: *Mood by month*, *Topics × months*, *Mood and topics*, *Your body*,
+     *People × months*, *When*, *Places*, *Words*.
+4. The letter: "A note for you", label "Letter · written from your own entries.",
+   "Dear Eza," and one paragraph, then "Something to try next week / in November /
+   in 2027" (1–2 bullets). If there is no letter, why (not enough days, offline,
+   AI not set up) with its one action.
+5. One footer (12 sp Muted): "Counted on your phone from your entries and Health
+   Connect. Things that happen on the same day don't prove one caused the other. A
+   reflection, not therapy."
+
+*Since last week* lists ups first; when days moved went up too, Moving leads the same
+list ("Moving, public speaking and work went up"), never "… and … and …".
+
+**In progress** (today inside the period): "November so far, in short" with the
+so-far summary (written once a day while I keep writing, stored in
+`so_far_summaries`; until then "Your summary so far is written once a day…"), the
+counted line, then "Your November recap arrives on 1 December" / "Your 2026 recap
+arrives on 1 January" / "… on Monday" with what it will bring, and the footer. No
+counted sections until the period is finished.
+
+**Empty** (a period under way with nothing on 2 days yet): the week as seven small
+frames (today outlined in Rose), "Your recap for this week starts after a few days",
+a line saying when the letter arrives, and a tonal "See last week's recap" / "See
+October's recap". No counted line, no footer.
 
 Under the title, a Muted line when the letter no longer matches the entries ("You've
 added 2 entries since this was written.", or "Your entries changed since this was
@@ -232,96 +265,116 @@ today"), couldn't be written ("Your phone was offline on Sunday night. Your entr
 are safe" + "Write the letter now"), rewriting (old letter visible), rewrite failed
 (old letter kept + reason + Try again).
 
-### Patterns (`ui/patterns/`, new)
-Descriptive counts of what a week, month or year was about, when, with whom and how
-those days felt. Styled by `docs/KILASAN_DESIGN_SYSTEM.md`; screenshots in
-`docs/screenshots/patterns.png` (seeded 16–22 Nov 2026). Everything is counted on the
-phone by `PatternsCalculator` (pure, `journal/PatternsCalculator.kt`) from entries,
-moods, places and entry tags; every heading and sentence comes from templates in
-`journal/PatternsText.kt`, never from the model. Route `patterns/{periodKey}`.
+### Recap sections (`ui/recaps/RecapSections.kt`, `RecapBodySection.kt`)
+Each section: a Title Large heading that states the finding ("Tuesdays were the
+lightest", "Days you moved sat a little above your usual"), a label with the
+section's name in Rose and what it counts in Muted ("**Your body** · how you moved,
+active calories and your cycle, next to your mood."), the chart, one plain sentence
+(14 sp Ink), sometimes a footnote (12 sp Muted).
 
-Top to bottom:
-1. Back bar "Patterns", Week / Month / Year tabs, the period with arrows (next is
-   off until that period has begun). Dates: "9–15 November 2026", "1–16 November
-   2026" (a month under way stops at today), "January–16 November 2026".
-2. A summary line, Title Large with 30 sp line height, from the numbers ("Work came
-   up most, on 6 of your 11 days with entries. Your average mood was good.").
-3. Muted: "From 9 to 15 November: 6 days with entries, 14 entries. Counted on your
-   phone." While older entries are still being tagged: "Still tagging your entries:
-   40 of 120 done. Counts may grow."
-4. The quote from the stored letter of the same period, slanted on Blush Tint, with
-   the Rose link "You, Saturday 14 November ›" inside the card (opens the day). Never
-   generated here; left out when there is no letter.
-5. "The week in short" / "November so far, in short" / "The year so far, in short",
-   labelled "**Summary** · written from your own entries.": the letter's `summary`
-   paragraph, as written.
-6. Sections, hairlines between, laid out as the Patterns boards of the design canvas.
-   Each: a Title Large heading that states the finding ("Gym days felt better",
-   "Work Tuesday to Thursday, gym Friday to Sunday"), a label with the section's name
-   in Rose and what the chart counts in Muted ("**Habits** · found in your entries
-   when you mention them."), the chart, a plain sentence (14 sp Ink) and sometimes a
-   footnote (12 sp Muted).
-   - **Week**: *Your week* (a table: the 7 frames head 7 columns, then Topics /
-     Habits / People rows with name and count, a Rose dot under each day it came up
-     and a small dot under the others), *Mood* (no chart: "Your mood climbed from
-     Tuesday to Sunday", lowest and highest day in the label, the first habit's
-     mood against other days in the sentence), *When* ("9 of 14 entries came after
-     17:00"; Morning 05–11, Afternoon 11–17, Evening 17–22, Late night 22–05, each
-     with its hours in mono under the name, a bar on a pale track), *Since last week*
-     (topics and habits: "Gym went up from 2 to 3 days.", "Work stayed at 3 days.",
-     ups first, then the same, then downs, at most 4).
-   - **Month**: *Topics* (stacked rows: name and "7 days", a full-width bar, "↑ 3 more
-     than 1–16 Oct" and a chevron; a row expands to weekday columns, a sentence and
-     day chips "Mon 2"), *Mood and topics*, *Habits* (a strip of all the month's
-     days: Rose = did it, Blush Tint = wrote but not it, dashed = no entry, thin
-     outline = still to come; ticks 01 08 15 22 29; then "On gym days" / "Other
-     days" cards with face, mood and "Average of 5 days"), *People* (strips, then
-     "Turn off in Settings"), *Mood by weekday* (7 tinted tiles: face, word, "2d"),
-     *When*, *Places*, *Words*.
-   - **Year**: *Topics × months* (numbered heat grid, one Rose shading scale shared
-     with the people grid; months ahead outlined, "December hasn't happened yet."),
-     *Mood and topics*, *Habits* (12 columns per habit), *People × months* (then "Turn
-     off in Settings"), *Mood by month* (tiles in 6 columns, then "See every day in
-     Year in pixels ›"), *When* (each part's name over Jan–Jun and Jul–Nov bars once
-     the year reaches July), *Places*, *Words*.
-   - *Places* uses the full place name ("Kemang, Jakarta Selatan") with a pin, its
-     days, and the average mood's face and word; *Words* are chips, the top word on
-     Blush, the rest on Blush Tint.
-7. Footer (12 sp Muted): week "A week is short: patterns here are single days, not
-   habits. The month view shows what repeats." and "See November’s patterns ›", month
-   "Patterns need at least 2 days to show. Counts update when you edit an entry.", year
-   "Patterns are counts from your own entries, not conclusions about you."
+- *Topics* (month: rows with "7 days", a bar, "↑ 3 more than 1–16 Oct" and a
+  chevron that opens weekday columns and day chips; year: a numbered heat grid by
+  month), *People* (strips or a grid, then "Turn off in Settings"), *Mood by
+  weekday* / *Mood by month* (tinted tiles: face, word, day count), *When* (Morning
+  05–11, Afternoon 11–17, Evening 17–22, Late night 22–05; the year shows Jan–Jun
+  and Jul–Nov bars), *Places* (full place name, days, average mood), *Words* (chips;
+  English and Indonesian stop words left out).
+- **Your body**: "Health Connect first; your writing fills in days and activities it
+  missed." Then *Days you moved* (month: a strip of every day, filled Rose = Health
+  Connect, dashed = only in your writing, empty = didn't move, ticks 01 16 31; a
+  sentence "You moved on 16 days, all from Health Connect."; a MoodTrack of days
+  moved against other days), *How you moved* (one bar per activity with its line
+  icon and day count), *Active calories* (MoodTrack of Over 350 / 150–350 / Under
+  150 kcal days), *Your cycle* (only with "Cycle in your recap" on: a MoodTrack of
+  Period, Follicular, Fertile window and Luteal with the cycle days each covered,
+  the sentence, the footnote "Phases are estimated from your periods and counted on
+  days with a mood. The fertile window sits inside the follicular days." and "See
+  your cycle and mood ›"). The week shows the same as a small table with one line
+  per finding. Without Health Connect or anything moved, the section says so in one
+  line. No sleep anywhere.
 
-**Mood and topics**: topics sorted from the best average mood to the worst; an axis of
-five muted faces; each row a track with a rule at the usual mood ("usual: good"), a
-line to a dot at the topic's average: filled Rose = above usual, hollow Muted =
-below. Wherever a mood sits beside a topic or habit the sentence ends "Showing up on
-the same day isn't proof that one caused the other."
+**MoodTrack** (Mood and topics, Your body, the Cycle screen): one row per group,
+sorted from lightest to heaviest (phases keep cycle order). Left: the name, then
+"14 days · a little above your usual" (and the cycle days for phases). Right: a track
+with five muted faces as the axis, a rule at the usual mood ("usual: neutral"), a line
+to a dot at the group's average: filled Rose = above usual, hollow Muted = below, so
+colour is never the only cue. Every row shares one label column; no row is indented,
+the Fertile window included (it is a peer row whose days overlap the follicular ones).
+The usual is the average of every day with a mood in the period.
 
-Honesty rules (all in the calculator, all unit-tested):
+**Moving rules** (`journal/Moving.kt`, unit-tested): which days I moved, from Health
+Connect first and my writing as the fallback.
+1. Health Connect has a workout that day: it is used (type, minutes).
+2. Health Connect has nothing that day: the activities in the day's tags are used.
+3. Both, naming different activities: both count; the day counts once.
+4. Both, naming the same activity: Health Connect only, except that a more specific
+   name in the writing (freediving for swimming) replaces its name and keeps its
+   minutes.
+Activities come from one fixed list (`Activities`): Health Connect's exercise names
+and the words a tag may use; a tag outside it stays a topic, never an activity.
+The day's shown activity is Health Connect's longest, else the first written one.
+
+Honesty rules (all in the calculators, all unit-tested):
 - Every count covers exactly the range in the header.
 - Comparisons use the same span of the period before: a whole period against the
   whole one before; a week under way against the same weekdays; a month under way
-  against days 1–N of the month before (cut to its last day); a year under way
-  against 1 January–the same date last year (29 Feb → 28 Feb).
+  against days 1–N of the month before; a year under way against 1 January–the same
+  date last year (29 Feb → 28 Feb).
 - Moods are averages of the scores (rough 1 … great 5), rounded half up to a mood;
   above/below compares averages rounded to tenths. Never "mostly".
-- Nothing that rests on fewer than 2 days is shown: a topic, habit, person, word or
-  place needs 2 days; a weekday, month, place or habit/other-days mood needs 2 days
-  with a mood, otherwise "Too few" (dashed circle).
-- Top lists: most days first, ties A–Z ignoring case; topics 8, habits 5, people 8,
-  places 6, words 12. Names written in other capitals count as one.
+- Nothing that rests on fewer than 2 days is shown: a topic, person, word, place,
+  activity, calorie group or phase needs 2 days (2 with a mood for its mood),
+  otherwise "Too few" (dashed circle) or the row is left out.
+- Health Connect numbers are shown as read; nothing is estimated from steps or
+  calories. Phases are estimates and say so; a cycle still going is not counted.
+- Wherever a mood sits beside something else, the page says the same day isn't
+  proof that one caused the other (once, in the footer and section footnotes).
+- Top lists: most days first, ties A–Z ignoring case.
 - Weekdays, months and parts of the day in the phone's time zone.
-- Charts: one series in Rose; top value Rose, the rest deeper blush (`BlushDeep`),
-  counts in mono; every chart has a full text description for TalkBack.
-- Words leave out English and Indonesian stop words (slang included) and digits; with
-  people switched off their names leave the words too.
+- Charts: one series in Rose, counts in mono, a full text description for TalkBack.
 
-**Empty** (nothing on 2 days yet): the week as seven small frames (today outlined in
-Rose), "Patterns show up after a few days", "You have 1 day with entries so far this
-month. Keep adding seconds and entries; topics, habits and people appear once
-something comes up on 2 or more days.", and a tonal "See October’s patterns" / "See
-last week’s patterns". No counted line and no footer.
+### Your cycle and mood (`ui/cycle/CycleScreen.kt`)
+Opened from the cycle line, the Recaps tab row and "See your cycle and mood ›".
+Counted by `CycleCalculator` / `CycleAnalysis` (pure Kotlin) from period days alone.
+Top to bottom: today (drop + "Period day 4" / "Cycle day 21 · luteal"; "3 days late"
+past the average), the next period expected ("around 30 Nov", a day either side),
+where the periods come from (Health Connect or marked here) and what it covers, *How each phase felt*
+(MoodTrack of the four phases with "days 1–5" etc., then "usual: …"), *Moving in each
+phase* (a table: phase, moved days / days, active kcal), *Mood pixels by cycle day*
+(one row per cycle, ovulation marked "Ovulation, estimated", legend with counts),
+*Topics in each phase*, and *How it's estimated* ("Estimates · from your periods, not
+a tracker."; "No cycle app? Mark period days with the drop next to the mood on any
+day."). With the cycle off it points to Settings → Health; with no periods, "No
+periods yet".
+
+Estimation: periods are runs of period days (a one-day gap stays inside). Cycle
+length = mean of the last up to 6 complete cycles between 21 and 45 days, rounded
+half up; 28 with fewer than 2. Period length = mean of the last up to 6, else 5.
+Phases don't overlap: period, follicular (to estimated ovulation, next start − 14),
+luteal; the fertile window (ovulation − 5 … ovulation) is a flag inside the
+follicular days. A cycle too long to place leaves its days unplaced. A day marked in
+Kilasan counts only where Health Connect has no period day within 7 days.
+
+### Log period sheet (`ui/cycle/LogPeriodSheet.kt`)
+Opened by holding the Period row, or from Add → Period on the Days tab or a day page.
+Title "Period", the date
+and " · cycle day N". "On your period today?" Yes / No, it ended (a day from Health
+Connect is locked: "From Health Connect. Change it in your cycle app."). "Flow
+(optional)": light, medium, heavy. "Period days · Tap a day to add or remove it": a
+small calendar (days ahead off; Health Connect days filled and locked). Then a summary
+line ("Your period started Thursday 26 Nov. Last cycle was 29 days. Next one around
+24 Dec."), the not-a-tracker disclaimer, Cancel / Save. Saving updates only days
+marked in Kilasan and writes them to Health Connect when write access is on.
+
+### Health Connect (`health/`)
+Reads exercise sessions, active calories burned, steps and menstruation; writes
+menstruation for days marked in Kilasan. No sleep, ever. Asked from Settings →
+Health with the system sheet; the rationale page "Kilasan and Health Connect" says
+what is read, what is written, that it stays on the phone (only the period days
+marked in Kilasan go into the Drive backup; the model sees phases and totals only with "Use your cycle in
+letters" on) and how to take it back. Synced on start and when the app comes back,
+from `healthConnectSince` (the day it was connected) on. Health Connect wins on its
+own days; hand marks stay elsewhere. Every switch is off by default.
 
 ### Year in pixels (new)
 - One column per month, one row per day, cells colored by mood; no entry = outline;
@@ -352,6 +405,14 @@ each row with its icon in a tinted circle:
   Week), which is remembered. "Saves to" states the folder.
 - **Places**: "Tag entries with a place" switch (asks for location when switched on
   without it). Off means no place is looked up at all.
+- **Health**: "Health Connect" ("Connected. Reads workouts, active calories, steps
+  and periods" / "Not connected. Choose what Kilasan may read"; opens the permission
+  sheet, or the Play Store when Health Connect is missing), then four switches, all
+  off by default: "Workout next to your mood", "Health line on each day", "Cycle in
+  your recap" (off also turns off the next one), "Use your cycle in letters". When
+  days were marked here: "Delete period days marked in Kilasan" with a confirm dialog;
+  the next sync removes the records Kilasan wrote to Health Connect ("3 period days
+  deleted.").
 - **Backup**: "Google Drive" opens its page: when it last ran, how many seconds,
   entries and books are on the phone, Rose "Back up now", outlined "Restore from
   Drive" (only adds what is missing from the phone). A run carries on when the page
@@ -363,8 +424,9 @@ each row with its icon in a tinted circle:
   15 recaps". While it runs: "7 of 15 written", a progress line and Stop (keeps what
   is written); the same with Stop in a notification. Its row in Settings shows the
   progress while it runs.
-  "Show people in Patterns" switch (on by default; off hides People sections and
-  people's names in Words). "Tags for Patterns": "All 25 entries are tagged", or
+  "Show people in Recap" switch ("Names you mention, counted by day. Only on this
+  phone"; on by default; off hides People sections and names in Words). "Tags for
+  your recaps": "All 25 entries are tagged", or
   "40 of 120 entries tagged. Needs a connection." with a progress line and Stop /
   Resume ("Stopped at 40 of 120. Nothing is sent until you resume.").
 - **Your data**: "Recently deleted" (with its count) and "About Kilasan".
@@ -497,6 +559,32 @@ entry deletes its tags in the same transaction (`TagDao.deleteEntry`). An entry
 needs tags when it has words, is done being typed out, and has no tag row for its
 current hash.
  
+Version 8 (migration 7 → 8, `MIGRATION_7_8`) drops version 7's `cycle_days` and adds:
+
+```kotlin
+@Entity(tableName = "period_days")
+data class PeriodDay(
+    @PrimaryKey val date: LocalDate,
+    val flow: PeriodFlow?,       // LIGHT, MEDIUM, HEAVY; null = not sure
+    val hcRecordId: String?,     // Health Connect record behind the day (read, or written by Kilasan)
+    val source: String,          // "health_connect" or "kilasan" (marked here)
+    val updatedAt: Long,
+)
+@Entity(tableName = "health_days")
+data class HealthDay(@PrimaryKey val date: LocalDate, val activeKcal: Int?, val steps: Int?, val readAt: Long)
+@Entity(tableName = "workouts", indices = [Index("date")])
+data class Workout(@PrimaryKey val hcId: String, val date: LocalDate, val type: String,
+                   val startTime: Long, val minutes: Int, val source: String)
+@Entity(tableName = "so_far_summaries")
+data class SoFarSummary(@PrimaryKey val key: String, val text: String, val through: LocalDate,
+                        val sourceHash: String, val writtenAt: Long)
+```
+
+Health days and workouts are a copy of Health Connect, replaced on each sync for the
+days read, and are never backed up. Recap letters (`RecapLetter`) also keep the
+period's workouts, active kcal, steps, the cycle phase per day (only with "Use your
+cycle in letters"), the body finding and lines, and "Something to try".
+
 Books (same migration, or 3 → 4 if the diary part has already shipped):
  
 ```kotlin
@@ -561,6 +649,10 @@ data class BookSummary(
   `"tags": {"hash", "topics", "habits", "people"}` (keyed to the entry, since ids
   change on restore). Restore puts them back when the hash still matches; files
   without `tags`, or tags without a hash, restore untagged and get tagged again.
+  Version 8: the backup holds period days marked in Kilasan only, in each day's file
+  (`"period": {"flow"}`; a day with only a mark is backed up too). Nothing from Health
+  Connect is backed up: no workouts, steps, calories or its period days. Restore adds
+  missing marks and queues them to be written to Health Connect on the next sync.
 ## AI (Gemini via the backend)
  
 - Python FastAPI backend on Cloud Run, Gemini through Vertex AI with the service
@@ -575,14 +667,14 @@ data class BookSummary(
   text/transcript) and other books finished this year → JSON for the "Summary and
   review ideas" screen (title, verbatim quote from my thoughts + page, summary,
   4–5 points each with source pages, one gap). Needs at least 3 thoughts.
-- Weekly recap every Sunday night (WorkManager), monthly on the 1st, yearly on
-  31 December. Needs at least 3 days with entries in the period (week, month or year).
+- Recaps are written the day after each period ends (WorkManager): weekly on Monday,
+  monthly on the 1st, yearly on 1 January. Needs at least 3 days with entries in the period (week, month or year).
 - Recap (`POST /recap`, layout 2): the app sends every entry of the period (date,
   time, type, text or transcript, place), the mood per day, its own stats for this and
   the previous period, and the previous recap's threads. The model returns title,
   quote {text, date}, howYouFelt {text, days}, threads, dayByDay, wins, stillOpen,
   note, question and summary (one paragraph of what happened, in time order, facts
-  only, no numbers; shown by Patterns under "… in short"). Rules: specific over
+  only, no numbers; shown by the Recap under "… in short"). Rules: specific over
   generic, no invented facts, no diagnosis, no to-dos, written in English (the quote
   stays in the entry's own words), note and question tied to concrete details. The backend checks the
   answer with Pydantic (one retry on a schema error), requires the quote to be an exact

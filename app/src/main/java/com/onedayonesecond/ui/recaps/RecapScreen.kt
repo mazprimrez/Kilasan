@@ -89,6 +89,9 @@ import com.onedayonesecond.journal.Direction
 import com.onedayonesecond.journal.PixelKind
 import com.onedayonesecond.journal.Pixels
 import com.onedayonesecond.journal.RecapContent
+import com.onedayonesecond.journal.Patterns
+import com.onedayonesecond.journal.PatternsLabels
+import com.onedayonesecond.journal.PatternsWords
 import com.onedayonesecond.journal.RecapLabels
 import com.onedayonesecond.journal.RecapPeriod
 import com.onedayonesecond.journal.RecapRules
@@ -116,8 +119,9 @@ import java.time.format.TextStyle
 import java.util.Locale
 
 /**
- * One layout for the week, the month and the year: the period, a title and the quote
- * in the user's own words, one picture of the days, then the chapters.
+ * One Recap screen for the week, the month and the year: the letter and everything the
+ * phone counts, in one fixed order. A period still going shows only its summary so far
+ * and when its recap arrives; one with too little yet says so.
  */
 @UnstableApi
 @Composable
@@ -127,7 +131,8 @@ fun RecapScreen(
     onOpenDay: (LocalDate) -> Unit,
     onOpenPixels: (Int) -> Unit,
     onWrite: (LocalDate) -> Unit,
-    onOpenPatterns: (RecapPeriod) -> Unit,
+    onOpenSettings: () -> Unit,
+    onOpenCycle: () -> Unit,
     viewModel: RecapViewModel = viewModel(factory = RecapViewModel.Factory),
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
@@ -136,19 +141,11 @@ fun RecapScreen(
     var playing by remember { mutableStateOf(false) }
     var menuOpen by remember { mutableStateOf(false) }
     var confirmingRewrite by remember { mutableStateOf(false) }
-    val status = state.status
     val clips = remember(state.clips) { state.clips.values.sortedBy { it.date } }
+    val links = RecapLinks(onOpenRecap, onOpenDay, onOpenSettings, onOpenPixels, onOpenCycle, play = { playing = true })
 
     Column(Modifier.fillMaxSize()) {
-        BackBar(
-            onBack,
-            backLabel = "Back to recaps",
-            title = when (period) {
-                is RecapPeriod.Week -> "Weekly recap"
-                is RecapPeriod.Month -> "Monthly recap"
-                is RecapPeriod.Year -> "Yearly recap"
-            },
-        ) {
+        BackBar(onBack, backLabel = "Back to recaps", title = "Recap") {
             if (state.canRewrite) {
                 Box {
                     IconAction(LineIcons.More, "More options", { menuOpen = true }, enabled = !state.rewriting)
@@ -174,143 +171,19 @@ fun RecapScreen(
             Modifier
                 .fillMaxSize()
                 .verticalScroll(rememberScrollState())
-                .padding(start = ScreenPadding, top = 8.dp, end = ScreenPadding, bottom = 40.dp),
+                .padding(start = ScreenPadding, top = 4.dp, end = ScreenPadding, bottom = 40.dp),
         ) {
-            // 1. The period, with a way to step to the one before (and after, once there is one).
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                IconAction(
-                    LineIcons.ChevronLeft,
-                    "Previous ${period.noun}",
-                    { onOpenRecap(period.previous()) },
-                    Modifier.offset(x = (-12).dp),
-                )
-                Text(
-                    when {
-                        period is RecapPeriod.Year && period.year == today.year ->
-                            "${period.year} so far, up to ${RecapLabels.dayAndMonth(today)}"
-                        else -> RecapLabels.long(period)
-                    },
-                    style = AppType.TitleSmall,
-                    color = Palette.Ink,
-                    textAlign = TextAlign.Center,
-                    modifier = Modifier.weight(1f),
-                )
-                IconAction(
-                    LineIcons.ChevronRight,
-                    if (period.next().start.isAfter(today)) "Next ${period.noun}, not ready yet" else "Next ${period.noun}",
-                    { onOpenRecap(period.next()) },
-                    Modifier.offset(x = 12.dp),
-                    enabled = !period.next().start.isAfter(today),
-                )
-            }
-
-            // While a new version is written the old one stays; a slim line says so.
-            if (state.rewriting) {
-                Column(Modifier.padding(top = 4.dp, bottom = 8.dp).semantics { liveRegion = LiveRegionMode.Polite }) {
-                    MetaText("Writing a new version…")
-                    BusyLine(Modifier.padding(top = 6.dp))
+            Navigator(state, onOpenRecap)
+            val patterns = state.patterns
+            when {
+                patterns == null -> BodyText("This ${period.noun} hasn't begun yet.", Modifier.padding(top = 16.dp))
+                state.inProgress && !patterns.hasEnough -> RecapEmpty(state, patterns, links)
+                state.inProgress -> {
+                    RecapInProgress(state, patterns)
+                    RecapFooter(period)
                 }
+                else -> Finished(state, patterns, links, viewModel, onWrite, onBack) { confirmingRewrite = true }
             }
-            state.rewriteFailure?.let { reason ->
-                InlineAlert(
-                    "Couldn't write a new version",
-                    Modifier.padding(top = 4.dp, bottom = 8.dp),
-                    body = reason,
-                    icon = LineIcons.Offline,
-                    actionLabel = "Try again",
-                    onAction = viewModel::rewrite,
-                )
-            }
-
-            // 2. Title and quote.
-            if (status is RecapStatus.Ready) {
-                TitleText(status.recap.title, Modifier.padding(top = 8.dp))
-                // Says when the letter no longer matches the entries, or is in the old layout.
-                val staleness = state.staleness
-                val outOfDate = when {
-                    status.letter == null -> "Written in the old layout."
-                    staleness != null -> RecapSource.describe(staleness)
-                    else -> null
-                }
-                if (outOfDate != null && !state.rewriting) {
-                    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 4.dp)) {
-                        MetaText(outOfDate, Modifier.weight(1f, fill = false))
-                        if (state.canRewrite) TextAction("Write it again", { confirmingRewrite = true })
-                    }
-                }
-                if (status.recap.quote.isNotEmpty()) {
-                    TintCard(Modifier.padding(top = 22.dp)) {
-                        Text("“${status.recap.quote}”", style = AppType.Quote, color = Palette.Ink)
-                    }
-                    Text(
-                        RecapLabels.quoteSource(period, status.recap.quoteDate),
-                        style = AppType.Tab,
-                        color = Palette.Rose,
-                        modifier = Modifier.padding(start = 20.dp, top = 10.dp),
-                    )
-                }
-            } else {
-                TitleText(
-                    when (period) {
-                        is RecapPeriod.Week -> if (today in period.start..period.end) "This week" else "That week"
-                        is RecapPeriod.Month -> period.month.month.getDisplayName(TextStyle.FULL, Locale.getDefault())
-                        is RecapPeriod.Year -> period.year.toString()
-                    },
-                    Modifier.padding(top = 8.dp),
-                )
-            }
-
-            // 3. One picture of the days.
-            Spacer(Modifier.height(24.dp))
-            when (period) {
-                is RecapPeriod.Week -> WeekFrames(period, state, onOpenDay)
-                is RecapPeriod.Month -> MonthFrames(period, state, onOpenDay)
-                is RecapPeriod.Year -> YearPreview(period.year, state.moods, today) { onOpenPixels(period.year) }
-            }
-            if (period !is RecapPeriod.Year) {
-                SmallText("The bar under each day is your mood. Darker is a harder day.", Modifier.padding(top = 10.dp))
-            }
-
-            // 4. Play the period's seconds back to back.
-            if (clips.isNotEmpty()) {
-                val what = when {
-                    period is RecapPeriod.Month -> period.month.month.getDisplayName(TextStyle.FULL, Locale.getDefault())
-                    period is RecapPeriod.Year && period.year == today.year -> "${period.year} so far"
-                    period is RecapPeriod.Year -> period.year.toString()
-                    today in period.start..period.end -> "this week"
-                    else -> "that week"
-                }
-                TextAction(
-                    "Play $what, ${clips.size} second${if (clips.size == 1) "" else "s"}",
-                    { playing = true },
-                    Modifier.padding(top = 6.dp).offset(x = (-12).dp),
-                    icon = LineIcons.PlayFilled,
-                )
-            }
-
-            Spacer(Modifier.height(20.dp))
-
-            // 5. The chapters, or why there are none yet.
-            when (status) {
-                is RecapStatus.Ready -> when {
-                    status.letter != null ->
-                        LetterChapters(period, status.letter, state.name, state.moods, state.patterns, onOpenDay) {
-                            onOpenPatterns(period)
-                        }
-                    status.content != null -> Chapters(period, status.content, state.name)
-                }
-                RecapStatus.Loading -> Unit
-                RecapStatus.Writing -> WritingPlaceholder(period)
-                is RecapStatus.NotEnough -> NotEnough(period, status.daysWritten, today) { onWrite(today) }
-                is RecapStatus.NotDue -> NotDue(period, status)
-                is RecapStatus.Missing -> Missing(period, status.failure, viewModel::writeNow, onBack)
-                RecapStatus.NotSetUp -> StateCard("Letters can't be written yet") {
-                    BodyText("The AI service isn't set up in this build of the app. Your entries are safe.")
-                }
-            }
-
-            // 6.
-            MetaText("A reflection from your own entries, not therapy.", Modifier.padding(top = 36.dp))
         }
     }
 
@@ -327,6 +200,167 @@ fun RecapScreen(
             onDismiss = { confirmingRewrite = false },
         )
     }
+}
+
+/** The period, with arrows to the one before and the one after (once it has begun). */
+@Composable
+private fun Navigator(state: RecapUiState, onOpen: (RecapPeriod) -> Unit) {
+    val period = state.period
+    val span = state.patterns?.span
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        IconAction(LineIcons.ChevronLeft, "Previous ${period.noun}", { onOpen(period.previous()) }, Modifier.offset(x = (-12).dp))
+        Text(
+            when {
+                span == null -> RecapLabels.long(period)
+                state.inProgress -> "${PatternsLabels.range(period, span)}, so far"
+                else -> PatternsLabels.range(period, span)
+            },
+            style = AppType.TitleSmall,
+            color = Palette.Ink,
+            textAlign = TextAlign.Center,
+            modifier = Modifier.weight(1f),
+        )
+        val ahead = period.next().start.isAfter(state.today)
+        IconAction(
+            LineIcons.ChevronRight,
+            if (ahead) "Next ${period.noun}, not begun yet" else "Next ${period.noun}",
+            { onOpen(period.next()) },
+            Modifier.offset(x = 12.dp),
+            enabled = !ahead,
+        )
+    }
+}
+
+/** A finished period, in the fixed order of the Recap boards. */
+@UnstableApi
+@Composable
+private fun Finished(
+    state: RecapUiState,
+    p: Patterns,
+    links: RecapLinks,
+    viewModel: RecapViewModel,
+    onWrite: (LocalDate) -> Unit,
+    onBack: () -> Unit,
+    onRewrite: () -> Unit,
+) {
+    val period = state.period
+    val status = state.status
+    val ready = status as? RecapStatus.Ready
+    val letter = ready?.letter
+
+    // While a new version is written the old one stays; a slim line says so.
+    if (state.rewriting) {
+        Column(Modifier.padding(top = 4.dp, bottom = 8.dp).semantics { liveRegion = LiveRegionMode.Polite }) {
+            MetaText("Writing a new version…")
+            BusyLine(Modifier.padding(top = 6.dp))
+        }
+    }
+    state.rewriteFailure?.let { reason ->
+        InlineAlert(
+            "Couldn't write a new version",
+            Modifier.padding(top = 4.dp, bottom = 8.dp),
+            body = reason,
+            icon = LineIcons.Offline,
+            actionLabel = "Try again",
+            onAction = viewModel::rewrite,
+        )
+    }
+
+    // 1. Title, what it is counted from, and the quote.
+    TitleText(
+        ready?.recap?.title ?: when (period) {
+            is RecapPeriod.Week -> "That week"
+            is RecapPeriod.Month -> period.month.month.getDisplayName(TextStyle.FULL, Locale.getDefault())
+            is RecapPeriod.Year -> period.year.toString()
+        },
+        Modifier.padding(top = 8.dp),
+    )
+    if (ready != null) {
+        val staleness = state.staleness
+        val outOfDate = when {
+            ready.letter == null -> "Written in the old layout."
+            staleness != null -> RecapSource.describe(staleness)
+            else -> null
+        }
+        if (outOfDate != null && !state.rewriting) {
+            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 4.dp)) {
+                MetaText(outOfDate, Modifier.weight(1f, fill = false))
+                if (state.canRewrite) TextAction("Write it again", onRewrite)
+            }
+        }
+    }
+    MetaText(PatternsWords.counted(p), Modifier.padding(top = 12.dp))
+    TaggingNote(state)
+    if (ready != null && ready.recap.quote.isNotEmpty()) {
+        TintCard(Modifier.padding(top = 22.dp)) {
+            Text("“${ready.recap.quote}”", style = AppType.Quote, color = Palette.Ink)
+            LinkRow(
+                RecapLabels.quoteSource(period, ready.recap.quoteDate, letter?.quoteDays.orEmpty()),
+                { links.day(ready.recap.quoteDate) },
+                Modifier.padding(top = 4.dp),
+                style = AppType.Tab,
+            )
+        }
+    }
+    Spacer(Modifier.height(16.dp))
+
+    // 2. "… in short", from the letter.
+    if (letter != null && letter.summary.isNotBlank()) {
+        PatternSection(
+            PatternsWords.Section(PatternsLabels.inShort(period, p.span), "Summary · what happened, in order."),
+            first = true,
+        ) { BodyText(letter.summary) }
+    }
+
+    // 3–7. Mood, topics, mood and topics, your body, then people, when, places and words.
+    when (period) {
+        is RecapPeriod.Week -> {
+            WeekMood(state, p, links)
+            YourBody(state, letter, links)
+            WhenYouWrite(p)
+            // 8. Since last week.
+            SinceLastWeek(state, p)
+        }
+        is RecapPeriod.Month -> {
+            MonthMood(p)
+            MonthTopics(p, links)
+            MoodAndTopics(p)
+            YourBody(state, letter, links)
+            People(state, p, links)
+            WhenYouWrite(p)
+            PlacesAndWords(p)
+        }
+        is RecapPeriod.Year -> {
+            YearMood(p, links)
+            YearTopics(p)
+            MoodAndTopics(p)
+            YourBody(state, letter, links)
+            People(state, p, links)
+            WhenYouWrite(p)
+            PlacesAndWords(p)
+        }
+    }
+
+    // 9. The letter, or why there is none.
+    Column(Modifier.fillMaxWidth().hairlineAbove().padding(top = 8.dp)) {
+        when (status) {
+            is RecapStatus.Ready -> when {
+                status.letter != null -> LetterSection(period, status.letter, state.name)
+                status.content != null -> Chapters(period, status.content, state.name)
+            }
+            RecapStatus.Loading -> Unit
+            RecapStatus.Writing -> WritingPlaceholder(period)
+            is RecapStatus.NotEnough -> NotEnough(period, status.daysWritten, state.today) { onWrite(state.today) }
+            is RecapStatus.NotDue -> NotDue(period, status)
+            is RecapStatus.Missing -> Missing(period, status.failure, viewModel::writeNow, onBack)
+            RecapStatus.NotSetUp -> StateCard("Letters can't be written yet") {
+                BodyText("The AI service isn't set up in this build of the app. Your entries are safe.")
+            }
+        }
+    }
+
+    // 10. One footer.
+    RecapFooter(period)
 }
 
 /** "Write this recap again": says what will be replaced. Cancel has the focus, so nothing is replaced by accident. */
@@ -413,145 +447,6 @@ internal fun frameState(clip: ClipEntity?, mood: Mood?, isFuture: Boolean) = whe
         if (mood != null) "mood ${mood.label.lowercase()}" else "no mood",
     ).joinToString(", ")
 }
-
-/** The week as a strip of seven frames, each with its mood face on it and its day under it. */
-@UnstableApi
-@Composable
-private fun WeekFrames(week: RecapPeriod.Week, state: RecapUiState, onOpenDay: (LocalDate) -> Unit) {
-    val locale = Locale.getDefault()
-    Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-        (0L..6L).forEach { offset ->
-            val date = week.start.plusDays(offset)
-            val clip = state.clips[date]
-            val mood = state.moods[date]
-            val isFuture = date.isAfter(state.today)
-            Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
-                ContactFrame(
-                    kind = frameKind(clip, isFuture),
-                    label = RecapLabels.fullDate(date),
-                    stateLabel = frameState(clip, mood, isFuture),
-                    number = "%02d".format(date.dayOfMonth),
-                    today = date == state.today,
-                    mood = mood,
-                    frameHeight = 64.dp,
-                    small = true,
-                    onClick = { onOpenDay(date) },
-                ) {
-                    ClipStill(clip, Modifier.fillMaxSize())
-                }
-                MoodBar(mood, isFuture, Modifier.padding(top = 6.dp, bottom = 4.dp))
-                Text(
-                    date.dayOfWeek.getDisplayName(TextStyle.SHORT, locale),
-                    style = AppType.LabelSmall,
-                    color = Palette.Muted,
-                    modifier = Modifier.clearAndSetSemantics { },
-                )
-            }
-        }
-    }
-}
-
-/**
- * The month as a calendar of small frames, Monday first, with the mood face under
- * each. Here the days sit under their weekdays, because a month is read by its weeks.
- */
-@UnstableApi
-@Composable
-private fun MonthFrames(month: RecapPeriod.Month, state: RecapUiState, onOpenDay: (LocalDate) -> Unit) {
-    val locale = Locale.getDefault()
-    val cells = buildList<LocalDate?> {
-        repeat(month.start.dayOfWeek.value - 1) { add(null) }
-        var day = month.start
-        while (!day.isAfter(month.end)) {
-            add(day)
-            day = day.plusDays(1)
-        }
-        while (size % 7 != 0) add(null)
-    }
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Row(Modifier.clearAndSetSemantics { }, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            DayOfWeek.entries.forEach { day ->
-                Text(
-                    day.getDisplayName(TextStyle.NARROW, locale),
-                    style = AppType.Meta,
-                    color = Palette.Muted,
-                    textAlign = TextAlign.Center,
-                    modifier = Modifier.weight(1f),
-                )
-            }
-        }
-        cells.chunked(7).forEach { week ->
-            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                week.forEach { date ->
-                    if (date == null) {
-                        Spacer(Modifier.weight(1f))
-                    } else {
-                        val clip = state.clips[date]
-                        val mood = state.moods[date]
-                        val isFuture = date.isAfter(state.today)
-                        Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
-                            ContactFrame(
-                                kind = frameKind(clip, isFuture),
-                                label = RecapLabels.fullDate(date),
-                                stateLabel = frameState(clip, mood, isFuture),
-                                today = date == state.today,
-                                frameHeight = 40.dp,
-                                onClick = { onOpenDay(date) },
-                            ) {
-                                ClipStill(clip, Modifier.fillMaxSize())
-                            }
-                            MoodBar(mood, isFuture, Modifier.padding(top = 5.dp))
-                        }
-                    }
-                }
-            }
-        }
-    }
-}
-
-/** A small year in pixels, a row to a month, that opens the full one. */
-@Composable
-private fun YearPreview(year: Int, moods: Map<LocalDate, Mood>, today: LocalDate, onOpen: () -> Unit) {
-    Column(
-        Modifier
-            .fillMaxWidth()
-            .clip(Corners.Card)
-            .border(1.dp, Palette.Hairline, Corners.Card)
-            .clickable(role = Role.Button, onClickLabel = "Open the year in pixels", onClick = onOpen)
-            .padding(16.dp),
-    ) {
-        Canvas(
-            Modifier
-                .fillMaxWidth()
-                .height(STRIP_CELL * Pixels.MONTHS + STRIP_GAP * (Pixels.MONTHS - 1))
-                .semantics { contentDescription = "Small preview of your year in pixels" },
-        ) {
-            val gap = STRIP_GAP.toPx()
-            val w = (size.width - gap * (Pixels.DAYS - 1)) / Pixels.DAYS
-            val h = STRIP_CELL.toPx()
-            val corner = CornerRadius(1.5.dp.toPx())
-            for (month in 1..Pixels.MONTHS) {
-                for (day in 1..Pixels.DAYS) {
-                    val pixel = Pixels.at(year, month, day, moods, today)
-                    val topLeft = Offset((day - 1) * (w + gap), (month - 1) * (h + gap))
-                    when (pixel.kind) {
-                        PixelKind.MOOD -> drawRoundRect(Palette.mood(pixel.mood!!), topLeft, Size(w, h), corner)
-                        PixelKind.EMPTY -> drawRoundRect(Palette.Hairline, topLeft, Size(w, h), corner, style = Stroke(1.dp.toPx()))
-                        PixelKind.FUTURE -> drawRoundRect(Palette.Hairline.copy(alpha = 0.5f), topLeft, Size(w, h), corner)
-                        PixelKind.ABSENT -> Unit
-                    }
-                }
-            }
-        }
-        Row(Modifier.padding(top = 14.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text("Open year in pixels", style = AppType.Label, color = Palette.Ink, modifier = Modifier.weight(1f))
-            Icon(LineIcons.ChevronRight, contentDescription = null, tint = Palette.Ink, modifier = Modifier.size(18.dp))
-        }
-    }
-}
-
-private val STRIP_CELL = 6.dp
-private val STRIP_GAP = 2.dp
 
 /**
  * Draws the year's grid to fill the canvas: months across, days down, [gap] between
@@ -739,16 +634,16 @@ private fun NotEnough(period: RecapPeriod, daysWritten: Int, today: LocalDate, o
     }
 }
 
-/** "Sunday night" for a week; the date a longer period's letter is due otherwise. */
+/** "on Monday" for a week; the date a longer period's letter is due otherwise. */
 private fun RecapPeriod.arrival(): String = when (this) {
-    is RecapPeriod.Week -> "Sunday night"
+    is RecapPeriod.Week -> "on Monday"
     else -> "on ${RecapLabels.dayAndMonth(RecapRules.arrives(this))}"
 }
 
 @Composable
 private fun NotDue(period: RecapPeriod, status: RecapStatus.NotDue) {
     val whenText = when (period) {
-        is RecapPeriod.Week -> "on Sunday night"
+        is RecapPeriod.Week -> "on Monday"
         else -> "on ${RecapLabels.dayAndMonth(status.arrives)}"
     }
     val days = "${status.daysWritten} day${if (status.daysWritten == 1) "" else "s"}"
@@ -774,7 +669,7 @@ private fun Missing(period: RecapPeriod, failure: RecapFailure?, onWriteNow: () 
     }
 }
 
-/** "on Sunday night", "this morning": when something was last tried, in plain words. */
+/** "on Monday morning", "this morning": when something was last tried, in plain words. */
 private fun Long.asMoment(): String {
     val at = Instant.ofEpochMilli(this).atZone(ZoneId.systemDefault()).toLocalDateTime()
     val part = when (at.hour) {

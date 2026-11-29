@@ -126,11 +126,25 @@ object RecapLabels {
         }
     }
 
-    /** Who said the quote and when: "You, on Saturday" within a week, "You, on 14 November" otherwise. */
-    fun quoteSource(period: RecapPeriod, quoteDate: LocalDate): String = when (period) {
-        is RecapPeriod.Week -> "You, on ${quoteDate.format(pattern("EEEE"))}"
-        else -> "You, on ${dayAndMonth(quoteDate)}"
-    }
+    /**
+     * Who said the quote and when: "You, on Saturday" within a week, "You, on 14 November"
+     * otherwise; "You, this week", "You, in November" or "You, in 2026" when it draws on
+     * several days.
+     */
+    fun quoteSource(period: RecapPeriod, quoteDate: LocalDate, quoteDays: List<LocalDate> = emptyList()): String =
+        if (quoteDays.distinct().size > 1) {
+            // Drawn from several days, so it belongs to the period, not to one of them.
+            when (period) {
+                is RecapPeriod.Week -> "You, this week"
+                is RecapPeriod.Month -> "You, in ${period.start.format(pattern("MMMM"))}"
+                is RecapPeriod.Year -> "You, in ${period.year}"
+            }
+        } else {
+            when (period) {
+                is RecapPeriod.Week -> "You, on ${quoteDate.format(pattern("EEEE"))}"
+                else -> "You, on ${dayAndMonth(quoteDate)}"
+            }
+        }
 
     /** "14 November". */
     fun dayAndMonth(date: LocalDate): String = "${date.dayOfMonth} ${date.format(pattern("MMMM"))}"

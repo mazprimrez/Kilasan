@@ -30,6 +30,11 @@ import kotlinx.coroutines.launch
 import com.onedayonesecond.data.BookThought
 import com.onedayonesecond.data.DiaryThought
 import java.time.LocalDate
+import com.onedayonesecond.data.PeriodDay
+import com.onedayonesecond.data.PeriodFlow
+import com.onedayonesecond.journal.CycleCalculator
+import com.onedayonesecond.journal.CycleDayInfo
+import com.onedayonesecond.journal.HealthLine
 import java.time.YearMonth
 
 data class DayUiState(
@@ -45,11 +50,28 @@ data class DayUiState(
     val canTypeOut: Boolean = true,
     /** False until the first read from the database, so the page does not flash "empty". */
     val loaded: Boolean = false,
+    /** The period row, cycle line and health line, when they are switched on. */
+    val body: DayBody = DayBody(),
 ) {
     val isToday: Boolean get() = date == LocalDate.now()
     val mood: Mood? get() = meta?.mood
     val place: String? get() = meta?.placeName
 }
+
+/** What the day page shows of the body. */
+data class DayBody(
+    /** Whether the period row and cycle line are shown ("Cycle in your recap"). */
+    val cycleOn: Boolean = false,
+    /** The day's flow when it is a period day that counts; null flow is still a period day. */
+    val isPeriodDay: Boolean = false,
+    val flow: PeriodFlow? = null,
+    /** Health Connect has this day's cycle: the row can't be changed here. */
+    val readOnly: Boolean = false,
+    val cycle: CycleDayInfo? = null,
+    val healthLine: HealthLine.Line? = null,
+    /** Every period day, for the Log period sheet. */
+    val periodDays: List<PeriodDay> = emptyList(),
+)
 
 @UnstableApi
 class DayViewModel(
@@ -64,13 +86,32 @@ class DayViewModel(
     private val messages = container.messages
     private val galleryCount = MutableStateFlow(0)
 
+    private val today = LocalDate.now()
+
+    private val body = container.bodySource.observe(date, date, today).map { data ->
+        val cycleOn = data.switches.cycleEnabled
+        DayBody(
+            cycleOn = cycleOn,
+            isPeriodDay = cycleOn && date in data.cycle.flows,
+            flow = data.cycle.flows[date],
+            readOnly = CycleCalculator.healthConnectCovers(date, data.periodDays),
+            cycle = if (cycleOn) CycleCalculator.infoFor(date, data.cycle, today) else null,
+            healthLine = if (data.switches.healthLine) {
+                HealthLine.of(data.workouts[date].orEmpty(), data.health[date], date == today)
+            } else {
+                null
+            },
+            periodDays = data.periodDays,
+        )
+    }
+
     val state: StateFlow<DayUiState> = combine(
-        repository.observeBetween(date, date).map { it.firstOrNull() },
+        combine(repository.observeBetween(date, date).map { it.firstOrNull() }, body) { clip, body -> clip to body },
         journal.observeMeta(date),
         journal.observeEntries(date),
         container.books.observeDiaryThoughts(date),
         galleryCount,
-    ) { clip, meta, entries, thoughts, gallery ->
+    ) { (clip, body), meta, entries, thoughts, gallery ->
         DayUiState(
             date = date,
             clip = clip,
@@ -80,6 +121,7 @@ class DayViewModel(
             galleryCount = gallery,
             canTypeOut = container.entryProcessor.isConfigured,
             loaded = true,
+            body = body,
         )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), DayUiState(date))
 
@@ -92,6 +134,15 @@ class DayViewModel(
     fun refreshGallery() {
         viewModelScope.launch { galleryCount.value = container.galleryScanner.scan()[date]?.size ?: 0 }
     }
+
+    /** The period row: a tap marks or unmarks the day, with Undo in the message. */
+    fun togglePeriod() {
+        val body = state.value.body
+        if (body.readOnly) return
+        container.periodMarks.toggle(date, on = !body.isPeriodDay, today = today)
+    }
+
+    fun savePeriod(mark: Map<LocalDate, PeriodFlow?>, remove: Set<LocalDate>) = container.periodMarks.save(mark, remove, today)
 
     fun setMood(mood: Mood?) {
         viewModelScope.launch { journal.setMood(date, mood) }

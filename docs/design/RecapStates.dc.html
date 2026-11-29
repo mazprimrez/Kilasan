@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Recap states</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Roboto+Flex:opsz,slnt,wght@8..144,-10..0,400..700&amp;family=Spline+Sans+Mono:wght@400;500&amp;display=swap">
+<style>
+body{margin:0}
+::selection{background:#FBCCDD;color:#2E2329}
+a{color:#AE4A6B}a:hover{color:#2E2329}
+button{font-family:inherit}
+:focus-visible{outline:2px solid #AE4A6B;outline-offset:2px}
+</style>
+</helmet>
+<div style="width: 390px; height: 1180px; box-sizing: border-box; background: #FFFFFF; color: #2E2329; font-family: 'Roboto Flex', Roboto, sans-serif; display: flex; flex-direction: column; gap: 22px; padding: 28px 24px 40px">
+
+<section aria-labelledby="s1" style="display: flex; flex-direction: column; gap: 12px">
+<h2 id="s1" style="margin: 0; font-size: 13px; font-weight: 500">While the letter is being written</h2>
+<div aria-busy="true" style="border: 1px solid #F1E6EA; border-radius: 20px; padding: 20px; display: flex; flex-direction: column; gap: 12px">
+<p role="status" aria-live="polite" style="margin: 0; font-size: 17px; font-weight: 600; letter-spacing: -0.2px">Writing your letter for 9 to 15 November…</p>
+<span aria-hidden="true" style="height: 12px; width: 92%; border-radius: 6px; background: #FCE4EC"></span>
+<span aria-hidden="true" style="height: 12px; width: 100%; border-radius: 6px; background: #FCE4EC"></span>
+<span aria-hidden="true" style="height: 12px; width: 78%; border-radius: 6px; background: #FCE4EC"></span>
+<span aria-hidden="true" style="height: 12px; width: 60%; border-radius: 6px; background: #FCE4EC"></span>
+<span style="font-size: 13px; line-height: 19px">Takes about a minute. You can leave this screen, it will be in Recaps when it's ready.</span>
+</div>
+</section>
+
+<section aria-labelledby="s2" style="display: flex; flex-direction: column; gap: 12px">
+<h2 id="s2" style="margin: 0; font-size: 13px; font-weight: 500">Not enough to write about yet</h2>
+<div style="border: 1px solid #F1E6EA; border-radius: 20px; padding: 20px; display: flex; flex-direction: column; gap: 10px">
+<p style="margin: 0; font-size: 17px; font-weight: 600; letter-spacing: -0.2px">Your letter needs a few more days</p>
+<p style="margin: 0; font-size: 15px; line-height: 22px">You've written on 1 day this week. Write on 3 or more and your letter arrives Sunday night.</p>
+<div role="img" aria-label="This week: today, 16 November, is written; 6 days to come" style="display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 4px; margin-top: 4px"><span style="height: 40px; border-radius: 3px; outline: 2px solid #AE4A6B; outline-offset: 1px; background: linear-gradient(176deg, #FCE4EC 0%, #FBCCDD 44%, #F7BDD0 58%, #E58AAB 100%)"></span><span style="height: 40px; border-radius: 3px; border: 1px solid #F1E6EA; box-sizing: border-box"></span><span style="height: 40px; border-radius: 3px; border: 1px solid #F1E6EA; box-sizing: border-box"></span><span style="height: 40px; border-radius: 3px; border: 1px solid #F1E6EA; box-sizing: border-box"></span><span style="height: 40px; border-radius: 3px; border: 1px solid #F1E6EA; box-sizing: border-box"></span><span style="height: 40px; border-radius: 3px; border: 1px solid #F1E6EA; box-sizing: border-box"></span><span style="height: 40px; border-radius: 3px; border: 1px solid #F1E6EA; box-sizing: border-box"></span></div><div aria-hidden="true" style="display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 4px"><span style="font-family: 'Spline Sans Mono', monospace; font-size: 11px; color: #AE4A6B">16</span><span style="font-family: 'Spline Sans Mono', monospace; font-size: 11px; color: #6E6168">17</span><span style="font-family: 'Spline Sans Mono', monospace; font-size: 11px; color: #6E6168">18</span><span style="font-family: 'Spline Sans Mono', monospace; font-size: 11px; color: #6E6168">19</span><span style="font-family: 'Spline Sans Mono', monospace; font-size: 11px; color: #6E6168">20</span><span style="font-family: 'Spline Sans Mono', monospace; font-size: 11px; color: #6E6168">21</span><span style="font-family: 'Spline Sans Mono', monospace; font-size: 11px; color: #6E6168">22</span></div>
+<a href="Add.dc.html" style="margin-top: 6px; align-self: flex-start; height: 44px; padding: 0 18px; border-radius: 22px; background: #AE4A6B; color: #FFFFFF; text-decoration: none; display: flex; align-items: center; font-size: 14px; font-weight: 600">Write about today</a>
+</div>
+</section>
+
+<section aria-labelledby="s3" style="display: flex; flex-direction: column; gap: 12px">
+<h2 id="s3" style="margin: 0; font-size: 13px; font-weight: 500">When it can't be written</h2>
+<div role="alert" style="border: 1px solid #F1E6EA; border-radius: 20px; padding: 20px; display: flex; flex-direction: column; gap: 10px">
+<p style="margin: 0; font-size: 17px; font-weight: 600; letter-spacing: -0.2px">This week's letter wasn't written</p>
+<p style="margin: 0; font-size: 15px; line-height: 22px">Your phone was offline on Sunday night. Your entries are safe and nothing was lost.</p>
+<div style="display: flex; gap: 8px; margin-top: 6px">
+<button style="height: 44px; padding: 0 18px; border-radius: 22px; border: none; background: #AE4A6B; color: #FFFFFF; font-size: 14px; font-weight: 600; cursor: pointer">Write the letter now</button>
+<a href="Recaps.dc.html" style="height: 44px; padding: 0 12px; display: flex; align-items: center; color: #2E2329; text-decoration: none; font-size: 14px; font-weight: 500">Back to recaps</a>
+</div>
+</div>
+</section>
+
+<section aria-labelledby="s4" style="display: flex; flex-direction: column; gap: 12px">
+<h2 id="s4" style="margin: 0; font-size: 13px; font-weight: 500">After deleting a second</h2>
+<div role="status" aria-live="polite" style="background: #2E2329; border-radius: 4px; min-height: 48px; padding: 0 8px 0 16px; display: flex; align-items: center; justify-content: space-between; box-shadow: 0 4px 12px rgba(46,35,41,0.24)"><span style="font-size: 14px; line-height: 20px; color: #FFFFFF">Second for 14 November deleted</span><button type="button" style="height: 40px; padding: 0 12px; border: none; background: transparent; color: #FBCCDD; font-size: 14px; font-weight: 600; cursor: pointer">Undo</button></div>
+<p style="margin: 0; font-size: 13px; line-height: 19px">Stays for at least 10 seconds and while touched or focused. The day page then offers "Record a new one". Later, it can still be restored from Recently deleted for 30 days.</p>
+</section>
+
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":390,"height":1180}}'>
+class Component extends DCLogic {
+  renderVals() { return { six: [1, 2, 3, 4, 5, 6] }; }
+}
+</script>
+</body>
+</html>

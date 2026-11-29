@@ -30,6 +30,10 @@ import kotlinx.coroutines.runBlocking
 import org.junit.Assume.assumeTrue
 import org.junit.Test
 import org.junit.runner.RunWith
+import com.onedayonesecond.data.HealthDay
+import com.onedayonesecond.data.PeriodFlow
+import com.onedayonesecond.data.Workout
+import com.onedayonesecond.health.HcPeriodDay
 import java.io.File
 import java.time.LocalDate
 import java.time.LocalTime
@@ -49,8 +53,10 @@ import java.util.concurrent.TimeUnit
  * The week of 16 to 22 November 2026 gets a second, a mood and entries every day; the
  * week before gets four days; October gets enough scattered days for past recaps to be
  * offered; the week of 9 November gets a recap in the old layout; and the week of
- * 16 November gets a letter in the new layout, with its summary. Every entry is given
- * the tags /tag would give it, so Patterns has something to count without a server.
+ * 16 November and October get letters in the new layout. Every entry is given the
+ * tags /tag would give it, so the Recap screen has something to count without a server.
+ * 3 August to 29 November also gets periods, workouts, active calories, steps and moods
+ * (see [seedBody]), with the cycle, workout icon and health line switched on.
  */
 @RunWith(AndroidJUnit4::class)
 class DemoSeed {
@@ -168,6 +174,8 @@ class DemoSeed {
                 container.journal.setMood(date, Mood.entries[(i * 3) % 5])
             }
 
+            seedBody(container)
+
             // A recap written before this version, in the old layout.
             container.journal.saveRecap(
                 Recap(
@@ -194,6 +202,109 @@ class DemoSeed {
                     schemaVersion = Recap.LAYOUT_V2,
                 ),
             )
+
+            // October's letter, for the finished month with Your body.
+            container.journal.saveRecap(
+                Recap(
+                    key = "month-2026-10",
+                    title = "A month of sprints, Bandung and a fever",
+                    quote = "Satu-satu aja.",
+                    quoteDate = LocalDate.of(2026, 10, 12),
+                    json = OCTOBER_LETTER.encode(),
+                    createdAt = LocalDate.of(2026, 11, 1).atTime(0, 5).atZone(zone).toInstant().toEpochMilli(),
+                    schemaVersion = Recap.LAYOUT_V2,
+                ),
+            )
+        }
+    }
+
+    /**
+     * 3 August to 29 November: periods starting 3 Aug, 1 Sep, 30 Sep and 28 Oct from
+     * Health Connect and 26 Nov marked in Kilasan; workouts, active calories and steps
+     * as Health Connect would give them; and a mood on most days, a little lower on
+     * period days and late in each cycle, so the cycle screens have something to show.
+     */
+    private suspend fun seedBody(container: AppContainer) {
+        val prefs = container.journalPrefs
+        prefs.setCycleEnabled(true)
+        prefs.setCycleInLetters(true)
+        prefs.setWorkoutIcon(true)
+        prefs.setHealthLine(true)
+        prefs.setHealthConnectSinceIfUnset(LocalDate.of(2026, 8, 3))
+
+        val first = LocalDate.of(2026, 8, 3)
+        val today = LocalDate.of(2026, 11, 29)
+        val dates = generateSequence(first) { it.plusDays(1) }.takeWhile { !it.isAfter(today) }.toList()
+        val hcStarts = listOf(LocalDate.of(2026, 8, 3), LocalDate.of(2026, 9, 1), LocalDate.of(2026, 9, 30), LocalDate.of(2026, 10, 28))
+        val flows = listOf(PeriodFlow.MEDIUM, PeriodFlow.HEAVY, PeriodFlow.HEAVY, PeriodFlow.MEDIUM, PeriodFlow.LIGHT)
+        val periods = hcStarts.flatMapIndexed { n, start ->
+            (0..4).map { i -> start.plusDays(i.toLong()) to HcPeriodDay(flows[i], "cycle-app-$n") }
+        }.toMap()
+        val allStarts = hcStarts + LocalDate.of(2026, 11, 26)
+        fun cycleDay(date: LocalDate): Int {
+            val start = allStarts.last { !it.isAfter(date) }
+            return java.time.temporal.ChronoUnit.DAYS.between(start, date).toInt() + 1
+        }
+
+        // Workouts follow the writing where there is writing, and a weekly pattern elsewhere.
+        val written = mapOf(
+            LocalDate.of(2026, 11, 14) to ("Running" to 32),
+            LocalDate.of(2026, 11, 16) to ("Strength training" to 50),
+            LocalDate.of(2026, 11, 17) to ("Strength training" to 55),
+            LocalDate.of(2026, 11, 20) to ("Walking" to 40),
+        )
+        val seededDays = (week + weekBefore).map { LocalDate.parse(it.date) }.toSet()
+        val workouts = mutableListOf<Workout>()
+        val health = mutableListOf<HealthDay>()
+        for ((i, date) in dates.withIndex()) {
+            val day = cycleDay(date)
+            val session = when {
+                date in written -> written.getValue(date)
+                date in seededDays -> null
+                day <= 2 -> null
+                date.dayOfWeek == java.time.DayOfWeek.MONDAY || date.dayOfWeek == java.time.DayOfWeek.THURSDAY ->
+                    "Strength training" to (40 + (i * 7) % 25)
+                date.dayOfWeek == java.time.DayOfWeek.SATURDAY -> (if (i % 3 == 0) "Swimming" else "Running") to (28 + (i * 5) % 20)
+                i % 5 == 2 -> "Walking" to (20 + (i * 3) % 25)
+                i % 11 == 4 -> "Yoga" to 30
+                else -> null
+            }
+            if (session != null) {
+                val start = date.atTime(if (session.first == "Walking") 17 else 6, 30).atZone(zone).toInstant().toEpochMilli()
+                workouts += Workout("seed-$date", date, session.first, start, session.second, "com.huawei.health")
+            }
+            run {
+                val moved = session?.second ?: 0
+                val steps = 3800 + (i * 1373) % 6200 + if (session?.first == "Walking" || session?.first == "Running") 4000 else 0
+                val kcal = 90 + (i * 37) % 140 + moved * 6
+                health += HealthDay(date, activeKcal = if (date == today) kcal / 3 else kcal, steps = if (date == today) steps / 3 else steps, readAt = 0)
+            }
+        }
+        container.body.replaceFromHealthConnect(first, today, health, workouts, periods)
+        container.body.editPeriodDays(
+            mapOf(
+                LocalDate.of(2026, 11, 26) to PeriodFlow.MEDIUM,
+                LocalDate.of(2026, 11, 27) to PeriodFlow.HEAVY,
+                LocalDate.of(2026, 11, 28) to PeriodFlow.MEDIUM,
+                LocalDate.of(2026, 11, 29) to PeriodFlow.LIGHT,
+            ),
+        )
+
+        // A mood on most days not already written about.
+        val octoberDays = listOf(5, 6, 8, 12, 14, 15, 20, 21, 23, 27).map { LocalDate.of(2026, 10, it) }.toSet()
+        for ((i, date) in dates.withIndex()) {
+            if (date in seededDays || date in octoberDays || i % 6 == 5) continue
+            val day = cycleDay(date)
+            val base = when {
+                day <= 2 -> 1
+                day <= 5 -> 2
+                day in 10..15 -> 4
+                day >= 25 -> 2
+                else -> 3
+            }
+            val movedBonus = if (workouts.any { it.date == date }) 1 else 0
+            val wobble = listOf(0, 0, -1, 1, 0, 0, -1)[i % 7]
+            container.journal.setMood(date, Mood.entries[(base + movedBonus + wobble).coerceIn(0, 4)])
         }
     }
 
@@ -297,6 +408,15 @@ class DemoSeed {
             note = "You were scared of the stage on Wednesday and on it by Saturday, hands shaking for two minutes and then fine. " +
                 "Raka's review kept sliding while the talk took the room.",
             question = "You wrote about comfort and adrenaline twice. Which one is the speaker offer?",
+            tries = listOf(
+                "Before saying yes to the next talk, write down what Saturday felt like after the first two minutes.",
+                "Give Raka's review one fixed slot on Monday morning, before the gym.",
+            ),
+            bodyFinding = "Your gym days were your best ones",
+            bodyLines = listOf(
+                "You trained on Monday and Tuesday and felt good and great; Wednesday, with no workout and little sleep, was the lowest.",
+                "Friday's walk at GBK came before a great Saturday.",
+            ),
             summary = "The week opened with gym on Monday and a deadlift PR on Tuesday, and Raka asked for a review of the checkout PR before Friday. " +
                 "That night you had sate with Ibu, who talked about her arisan and her tomatoes. " +
                 "On Wednesday you barely slept after working on the Tech Cantik slides, and the checkout bug came back in production. " +
@@ -304,6 +424,17 @@ class DemoSeed {
                 "You walked at GBK on Friday instead of the gym, gave the talk on Saturday, and wrote it up on your blog on Sunday.",
             stats = PeriodStats(daysKept = 7, daysWritten = 7, words = 260, averageMood = 26.0 / 7),
             previousStats = PeriodStats(daysKept = 4, daysWritten = 4, words = 55, averageMood = 3.5),
+            hadEarlier = true,
+        )
+
+        val OCTOBER_LETTER = RecapLetter(
+            note = "October asked a lot of you: sprints, a client presentation, and a fever that took a whole day. " +
+                "You kept coming back to one thing at a time.",
+            summary = "Sprint planning opened the month, and a trip to Bandung with old colleagues broke it up. " +
+                "A fever kept you home one day; the inbox was waiting after. The client presentation went well.",
+            tries = listOf("Keep one quiet morning a week, like the run that started November."),
+            bodyFinding = "Days you moved sat a little above your usual",
+            bodyLines = listOf("Strength mornings came on most Mondays and Thursdays; the fever week had none."),
             hadEarlier = true,
         )
 

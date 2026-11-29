@@ -2,6 +2,7 @@ package com.onedayonesecond.backup
 
 import com.onedayonesecond.data.EntryType
 import com.onedayonesecond.data.Mood
+import com.onedayonesecond.data.PeriodFlow
 import com.onedayonesecond.data.Recap
 import com.onedayonesecond.journal.TagHash
 import com.onedayonesecond.journal.TagSet
@@ -216,5 +217,43 @@ class JournalFileTest {
 
         assertEquals(tags, kept.entries.single().tags)
         assertNull(edited.entries.single().tags)
+    }
+
+    @Test
+    fun `a period day survives the file, and old files have none`() {
+        val withPeriod = day.copy(period = PeriodBackup(PeriodFlow.HEAVY))
+        assertEquals(withPeriod, JournalFile.decodeDay(JournalFile.encodeDay(withPeriod)))
+        val noFlow = day.copy(period = PeriodBackup(null))
+        assertEquals(noFlow, JournalFile.decodeDay(JournalFile.encodeDay(noFlow)))
+        assertNull(JournalFile.decodeDay(JournalFile.encodeDay(day))!!.period)
+    }
+
+    @Test
+    fun `a day without a period keeps the bytes it had before, and workouts are never backed up`() {
+        val text = String(JournalFile.encodeDay(day), Charsets.UTF_8)
+        assertTrue("period" !in text && "health" !in text && "workout" !in text)
+    }
+
+    @Test
+    fun `a day with only a period mark is not empty and is backed up`() {
+        val markOnly = DayBackup(date, null, null, emptyList(), period = PeriodBackup(PeriodFlow.LIGHT))
+        assertTrue(!markOnly.isEmpty)
+        assertEquals(markOnly, JournalFile.decodeDay(JournalFile.encodeDay(markOnly)))
+    }
+
+    @Test
+    fun `merging keeps Drive's period day when the phone has none, and the phone's when it has one`() {
+        val remote = day.copy(period = PeriodBackup(PeriodFlow.LIGHT))
+        assertEquals(remote.period, JournalSync.mergeDay(remote, day.copy()).period)
+        val phone = PeriodBackup(PeriodFlow.MEDIUM)
+        assertEquals(phone, JournalSync.mergeDay(remote, day.copy(period = phone)).period)
+    }
+
+    @Test
+    fun `a damaged period block is dropped, not the day, and old cycle and health blocks are ignored`() {
+        val json = """{"date":"2026-11-16","entries":[],"mood":"GOOD","period":{"flow":"PURPLE"},"cycle":{"flow":"LIGHT"},"health":{"workouts":1}}"""
+        val decoded = JournalFile.decodeDay(json.toByteArray())!!
+        assertEquals(Mood.GOOD, decoded.mood)
+        assertTrue(decoded.period == null || decoded.period?.flow == null)
     }
 }

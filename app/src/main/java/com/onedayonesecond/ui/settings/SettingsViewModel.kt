@@ -12,7 +12,11 @@ import com.onedayonesecond.ui.theme.MessageAction
 import com.onedayonesecond.journal.EntryTagger
 import com.onedayonesecond.work.JournalWork
 import com.onedayonesecond.work.Reminders
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
+import com.onedayonesecond.health.HealthAccess
+import com.onedayonesecond.health.HealthConnectStatus
+import com.onedayonesecond.journal.BodySwitches
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
@@ -35,7 +39,34 @@ data class SettingsUiState(
     /** How many entries have tags for Patterns; null when this build has no AI service. */
     val tagging: EntryTagger.Progress? = null,
     val taggingStopped: Boolean = false,
+    /** Settings → Health. */
+    val health: HealthSettings = HealthSettings(),
 )
+
+/** What Settings → Health shows. */
+data class HealthSettings(
+    val status: HealthConnectStatus = HealthConnectStatus.AVAILABLE,
+    val access: HealthAccess = HealthAccess(),
+    val switches: BodySwitches = BodySwitches(),
+    /** Days marked in Kilasan, for the delete button. */
+    val markedHere: Int = 0,
+) {
+    /** "Connected. Reads workouts, active calories, steps and periods", or why not. */
+    val summary: String
+        get() = when {
+            status != HealthConnectStatus.AVAILABLE -> "Health Connect isn't available on this phone"
+            !access.any -> "Not connected. Choose what Kilasan may read"
+            else -> {
+                val reads = listOfNotNull(
+                    "workouts".takeIf { access.workouts },
+                    "active calories".takeIf { access.kcal },
+                    "steps".takeIf { access.steps },
+                    "periods".takeIf { access.cycle },
+                )
+                "Connected. Reads ${com.onedayonesecond.journal.PatternsWords.names(reads)}"
+            }
+        }
+}
 
 /**
  * The settings that are not about one reel or one backup: the name on letters, the
@@ -45,6 +76,47 @@ data class SettingsUiState(
 class SettingsViewModel(private val app: OneDayApp) : ViewModel() {
 
     private val prefs = app.container.journalPrefs
+
+    private val healthAccess = MutableStateFlow(HealthConnectStatus.AVAILABLE to HealthAccess())
+
+    /** Looks again at Health Connect's status and permissions: they change outside the app. */
+    fun refreshHealth() {
+        viewModelScope.launch {
+            val source = app.container.healthConnect
+            val status = source.status()
+            val granted = runCatching { source.grantedPermissions() }.getOrDefault(emptySet())
+            healthAccess.value = status to source.accessOf(granted)
+        }
+    }
+
+    /** After the permission screen: read what was allowed straight away. */
+    fun healthPermissionsChanged() {
+        refreshHealth()
+        app.container.appScope.launch { runCatching { app.container.healthSync.sync(foreground = true) } }
+    }
+
+    fun setWorkoutIcon(on: Boolean) {
+        viewModelScope.launch { prefs.setWorkoutIcon(on) }
+    }
+
+    fun setHealthLine(on: Boolean) {
+        viewModelScope.launch { prefs.setHealthLine(on) }
+    }
+
+    fun setCycleEnabled(on: Boolean) {
+        viewModelScope.launch {
+            prefs.setCycleEnabled(on)
+            // Letters may use the cycle only while it is on at all.
+            if (!on) prefs.setCycleInLetters(false)
+        }
+        if (on) app.container.appScope.launch { runCatching { app.container.healthSync.sync(foreground = true) } }
+    }
+
+    fun setCycleInLetters(on: Boolean) {
+        viewModelScope.launch { prefs.setCycleInLetters(on) }
+    }
+
+    fun deleteMarkedPeriodDays() = app.container.periodMarks.deleteMarkedHere()
 
     val state: StateFlow<SettingsUiState> = combine(
         prefs.name,
@@ -60,6 +132,13 @@ class SettingsViewModel(private val app: OneDayApp) : ViewModel() {
             state.copy(tagging = progress.takeIf { app.container.entryTagger.isConfigured })
         }
         .combine(prefs.taggingStopped) { state, stopped -> state.copy(taggingStopped = stopped) }
+        .combine(app.container.bodySource.observeSwitches()) { state, switches ->
+            state.copy(health = state.health.copy(switches = switches))
+        }
+        .combine(healthAccess) { state, (status, access) -> state.copy(health = state.health.copy(status = status, access = access)) }
+        .combine(app.container.body.observeAllPeriodDays()) { state, days ->
+            state.copy(health = state.health.copy(markedHere = days.count { it.markedHere }))
+        }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), SettingsUiState())
 
     /** Whether the phone lets the app know where it is. Asked again each time, since it can change outside the app. */

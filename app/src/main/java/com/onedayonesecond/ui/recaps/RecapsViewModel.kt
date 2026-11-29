@@ -1,5 +1,7 @@
 package com.onedayonesecond.ui.recaps
 
+import com.onedayonesecond.journal.CycleCalculator
+
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
@@ -26,6 +28,8 @@ data class RecapsUiState(
     /** Every second that has been kept, by day: the little frames beside each week. */
     val clips: Map<LocalDate, ClipEntity> = emptyMap(),
     val today: LocalDate = LocalDate.now(),
+    /** Complete cycles to show in "Your cycle and mood"; 0 hides the row (no cycle data, or switched off). */
+    val cycles: Int = 0,
 )
 
 @UnstableApi
@@ -33,17 +37,23 @@ class RecapsViewModel(private val container: AppContainer) : ViewModel() {
 
     private val firstYear = MutableStateFlow(LocalDate.now().year)
 
+    private val cycles = combine(container.body.observeAllPeriodDays(), container.journalPrefs.cycleEnabled) { days, on ->
+        if (!on) 0 else CycleCalculator.summary(days, LocalDate.now()).cycles.size
+    }
+
     val state: StateFlow<RecapsUiState> = combine(
         firstYear,
         container.journal.observeRecaps(),
         container.repository.observeAll(),
-    ) { first, recaps, clips ->
+        cycles,
+    ) { first, recaps, clips, cycles ->
         val today = LocalDate.now()
         RecapsUiState(
             years = (minOf(first, today.year)..today.year).toList(),
             recaps = recaps.associateBy { it.key },
             clips = clips.associateBy { it.date },
             today = today,
+            cycles = cycles,
         )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), RecapsUiState())
 

@@ -1,8 +1,8 @@
 # Journal backend
 
 A small FastAPI service for Cloud Run. It sits between the app and Gemini on Vertex AI
-and does five things: types out voice notes, types out notebook and pen pages, writes
-the weekly, monthly and yearly recaps, writes a book's summary and review ideas from
+and does six things: types out voice notes, types out notebook and pen pages, writes
+the weekly, monthly and yearly recaps and the period-so-far summary, writes a book's summary and review ideas from
 the thoughts logged while reading it, and tags entries with the topics, habits and
 people that Patterns counts. What the app sends and gets back is in
 [docs/JOURNAL_BACKEND.md](../docs/JOURNAL_BACKEND.md).
@@ -14,10 +14,12 @@ people that Patterns counts. What the app sends and gets back is in
 | `app/model.py` | The one call to Gemini on Vertex AI |
 | `app/transcription.py` | `transcribe(audio, mime_type)`: the only place that knows who transcribes |
 | `app/extraction.py` | Page image to text |
-| `app/recap.py` | Recap request, reply shape and the quote check |
+| `app/recap.py` | Recap request, reply shape, the quote check and the body number check |
+| `app/summary.py` | `/summary`: the period so far, in one paragraph |
 | `app/tag.py` | `/tag`: entries to topics, habits and people, checked against what was sent |
 | `app/book_recap.py` | Book summary request, reply shape, and the checks on the quote and the points |
 | `prompts/recap.md` | The recap prompt. Edit it and redeploy; no code changes |
+| `prompts/summary.md` | The period-so-far summary prompt |
 | `prompts/tag.md` | The tagging prompt |
 | `prompts/book_recap.md` | The book summary prompt. The same |
 | `tests/samples/` | A sample week, month and year of entries, and a sample book with its thoughts |
@@ -50,7 +52,7 @@ which model a deployment uses.
 ## Model usage
 
 Every model call writes one JSON line to stdout (`event: "model_usage"`) with the
-feature (`transcribe`, `extract-text`, `recap`, `book-recap`), the model, the status
+feature (`transcribe`, `extract-text`, `recap`, `summary`, `tag`, `book-recap`), the model, the status
 the app got, the input, output and thinking tokens, and the latency. It never holds
 what was sent, what came back, or who asked.
 

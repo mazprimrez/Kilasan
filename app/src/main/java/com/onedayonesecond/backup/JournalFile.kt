@@ -2,6 +2,7 @@ package com.onedayonesecond.backup
 
 import com.onedayonesecond.data.EntryType
 import com.onedayonesecond.data.Mood
+import com.onedayonesecond.data.PeriodFlow
 import com.onedayonesecond.data.Recap
 import com.onedayonesecond.data.RecapRows
 import com.onedayonesecond.journal.TagSet
@@ -29,14 +30,25 @@ data class EntryBackup(
  */
 data class TagsBackup(val hash: String, val tags: TagSet)
 
-/** A day's journal as it is written in the backup: mood, place and entries. */
+/**
+ * A period day marked in Kilasan, in the backup. Days from Health Connect are not
+ * backed up: Health Connect is their source, and a new phone reads them from there.
+ */
+data class PeriodBackup(val flow: PeriodFlow?)
+
+/**
+ * A day's journal as it is written in the backup: mood, place and entries, and the
+ * period mark when the day was marked in Kilasan. Workouts and other Health Connect
+ * data are not backed up; Health Connect is their source.
+ */
 data class DayBackup(
     val date: LocalDate,
     val mood: Mood?,
     val place: String?,
     val entries: List<EntryBackup>,
+    val period: PeriodBackup? = null,
 ) {
-    val isEmpty: Boolean get() = mood == null && place == null && entries.isEmpty()
+    val isEmpty: Boolean get() = mood == null && place == null && entries.isEmpty() && period == null
 }
 
 /**
@@ -52,7 +64,8 @@ data class DayBackup(
  *     {"createdAt": 1793500000000, "type": "WRITTEN", "text": "Coffee before work."},
  *     {"createdAt": 1793510000000, "type": "VOICE", "text": "…", "media": "2026-11-16-1793510000000.m4a",
  *      "tags": {"hash": "9f2c…", "topics": ["Work"], "habits": [], "people": ["Raka"]}}
- *   ]
+ *   ],
+ *   "period": {"flow": "MEDIUM"}
  * }
  * ```
  */
@@ -82,6 +95,9 @@ object JournalFile {
         day.mood?.let { json.put("mood", it.name) }
         day.place?.let { json.put("place", it) }
         json.put("entries", entries)
+        // Only written for a day that has them, so the files of every other day keep
+        // their bytes and are not uploaded again.
+        day.period?.let { json.put("period", JSONObject().put("flow", it.flow?.name ?: JSONObject.NULL)) }
         return json.toString(2).toByteArray(Charsets.UTF_8)
     }
 
@@ -116,6 +132,7 @@ object JournalFile {
             mood = Mood.entries.firstOrNull { it.name == json.optString("mood") },
             place = json.textOrNull("place"),
             entries = entries.sortedWith(ORDER),
+            period = json.optJSONObject("period")?.let { PeriodBackup(PeriodFlow.entries.firstOrNull { f -> f.name == it.optString("flow") }) },
         )
     }
 
@@ -179,6 +196,8 @@ object JournalSync {
             mood = local.mood ?: remote.mood,
             place = local.place ?: remote.place,
             entries = merged.values.toList(),
+            // The same goes for the period mark.
+            period = local.period ?: remote.period,
         )
     }
 

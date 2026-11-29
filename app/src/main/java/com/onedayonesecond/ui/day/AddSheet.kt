@@ -61,6 +61,8 @@ fun AddSheet(
     onVoice: () -> Unit,
     onDraw: () -> Unit,
     onPhotosAdded: () -> Unit,
+    /** Opens Log period; null hides the row (cycle off). */
+    onPeriod: (() -> Unit)? = null,
 ) {
     val context = LocalContext.current
     val container = remember { (context.applicationContext as OneDayApp).container }
@@ -208,6 +210,9 @@ fun AddSheet(
                 icon = LineIcons.Image,
             )
             ActionRow("Draw with S Pen", onDraw, icon = LineIcons.Pen)
+            if (onPeriod != null) {
+                ActionRow("Period", onPeriod, subtitle = "Mark period days and flow", icon = LineIcons.Drop)
+            }
         }
     }
 }
