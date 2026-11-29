@@ -748,7 +748,7 @@ class DriveBackup(
             // Tags come back with their entry while they still describe its words; otherwise
             // (or in a backup from before tags) the entry is simply tagged again.
             val tags = entry.tags
-            if (tags != null && tags.hash == TagHash.of(put.text)) journal.setTags(put.id, tags.tags, tags.hash)
+            if (tags != null && TagHash.matches(put.text, tags.hash)) journal.setTags(put.id, tags.tags, tags.hash)
         }
         if (day.mood != null || day.place != null) journal.putMeta(DayMeta(day.date, day.mood, day.place))
         // Each only if the phone has none for the day: a mark made or read here since wins.
@@ -784,7 +784,7 @@ class DriveBackup(
         fun tagsOf(entry: Entry): TagsBackup? {
             val rows = tags[entry.id].orEmpty()
             val hash = rows.firstOrNull()?.sourceHash ?: return null
-            return if (hash == TagHash.of(entry.text)) TagsBackup(hash, TagSet.of(rows)) else null
+            return if (TagHash.matches(entry.text, hash)) TagsBackup(hash, TagSet.of(rows)) else null
         }
     }
 

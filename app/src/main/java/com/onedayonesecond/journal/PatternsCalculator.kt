@@ -336,12 +336,12 @@ class PatternsCalculator(private val zone: ZoneId = ZoneId.systemDefault()) {
          */
         fun validDayTags(entries: List<Entry>, tags: List<EntryTag>): List<DayTag> {
             val byId = entries.associateBy { it.id }
-            val hashes = HashMap<Long, String?>()
+            val checked = HashMap<Pair<Long, String>, Boolean>()
             return tags.mapNotNull { tag ->
                 if (tag.kind == EntryTag.KIND_NONE || tag.value.isBlank()) return@mapNotNull null
                 val entry = byId[tag.entryId] ?: return@mapNotNull null
-                val hash = hashes.getOrPut(entry.id) { TagHash.of(entry.text) }
-                if (hash != tag.sourceHash) return@mapNotNull null
+                val valid = checked.getOrPut(entry.id to tag.sourceHash) { TagHash.matches(entry.text, tag.sourceHash) }
+                if (!valid) return@mapNotNull null
                 val value = tag.value.trim().let { if (tag.kind == EntryTag.KIND_TOPIC && it.equals("Sleep", true)) "Tired" else it }
                 DayTag(entry.date, tag.kind, value)
             }

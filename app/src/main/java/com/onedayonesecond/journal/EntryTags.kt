@@ -36,16 +36,34 @@ data class TagSet(
 /** Fingerprints an entry's words, so tags know which version of them they describe. */
 object TagHash {
 
+    /**
+     * The tagging rules' version. Raise it when the backend's tag prompt changes in a way
+     * old tags miss (version 2: moving is named as an activity, "berenang" → "Swimming"),
+     * so every entry is tagged again. Old tags keep counting until their entry's new ones
+     * arrive ([matches]).
+     */
+    const val VERSION = 2
+
     /** Null for an entry without words: there is nothing to tag. */
-    fun of(text: String?): String? {
+    fun of(text: String?): String? = hash(text, "v$VERSION\n")
+
+    /** The hash version 1 used: the words alone. */
+    private fun v1(text: String?): String? = hash(text, "")
+
+    /** Whether tags made with [sourceHash] still belong to [text]: its words unchanged, in this or the first version. */
+    fun matches(text: String?, sourceHash: String?): Boolean =
+        sourceHash != null && (sourceHash == of(text) || sourceHash == v1(text))
+
+    private fun hash(text: String?, prefix: String): String? {
         val words = text?.trim()?.replace(Regex("\\s+"), " ")?.ifEmpty { null } ?: return null
-        val digest = MessageDigest.getInstance("SHA-256").digest(words.toByteArray(Charsets.UTF_8))
+        val digest = MessageDigest.getInstance("SHA-256").digest((prefix + words).toByteArray(Charsets.UTF_8))
         return digest.take(16).joinToString("") { "%02x".format(it) }
     }
 
     /**
-     * True when [entry] has words that were never tagged, or were tagged in an earlier
-     * version. Entries still waiting to be typed out are left until they are done.
+     * True when [entry] has words that were never tagged, were tagged before they last
+     * changed, or were tagged under older rules. Entries still waiting to be typed out
+     * are left until they are done.
      */
     fun needsTags(entry: Entry, taggedHash: String?): Boolean {
         if (entry.processing != com.onedayonesecond.data.ProcessingState.DONE) return false

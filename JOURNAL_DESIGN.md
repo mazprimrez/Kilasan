@@ -86,7 +86,7 @@ Bottom bar with 4 tabs: **Days**, **Recaps**, **Books**, **Reel**.
 Days (calendar)
  ├─ tap a kept day ─────────▶ Day page ──⋯──▶ Day options sheet
  │                            ├─ Period row: tap marks the day, hold ─▶ Log period sheet
- │                            └─ Cycle line ─▶ Your cycle and mood
+ │                            └─ Cycle line ─▶ Period sheet (period day) / Your cycle and mood
  │                                          ├─ Replace this second ─▶ Camera
  │                                          ├─ Move to another day ─▶ Move dialog
  │                                          ├─ Edit caption / Change place
@@ -97,7 +97,7 @@ Days (calendar)
 Recaps (per year, swipe between years)
  ├─ Year recap ─▶ Recap (Year)
  ├─ Year in pixels ─▶ Pixels page ─▶ Download PNG
- ├─ Your cycle and mood (cycle on) ─▶ Cycle screen
+ ├─ Menstrual cycle (always there) ─▶ Your cycle and mood (Turn on there when off)
  └─ Month rows (expand to weeks) ─▶ Recap (Month) / Recap (Week)
       (one Recap screen, Week / Month / Year tabs; there is no Patterns screen)
 Books
@@ -137,9 +137,10 @@ Settings (the gear on every tab)
   - Accessibility label is the full date: "Saturday, 14 November 2026".
   - With the cycle on, a drop sits top-end of the tile in a Paper circle: filled
     Rose = a period day, dashed = period expected. With "Workout next to your mood"
-    on, Health Connect's longest workout shows as its line icon. The label adds
-    "period day" / "period expected" / "moved: strength training, 55 minutes, from
-    Health Connect".
+    on, the day's activity shows as its line icon, by the Moving rules: Health
+    Connect's longest workout, else the first activity in the writing ("gym",
+    "swimming"). The label adds "period day" / "period expected" / "moved: strength
+    training, 55 minutes, from Health Connect" or "moved: swimming, from your writing".
 - One Rose button "Add to today" above the tab bar.
 ### Add to today (bottom sheet or screen)
 - Title "Add to today", meta "Monday, 16 November, Kemang".
@@ -161,7 +162,8 @@ Settings (the gear on every tab)
   with Undo); hold opens the Log period sheet. Read-only for days ahead.
 - Under the header, two quiet lines, each only when it has something to say:
   the cycle line ("Cycle day 21 · luteal", "Period day 4", "Period 3 days late"; a
-  drop icon and a chevron, opens Your cycle and mood) and, with "Health line on each
+  drop icon and a chevron; on a period day, logged or expected and not ahead, it opens
+  the Period sheet, on any other day Your cycle and mood) and, with "Health line on each
   day" on, the health line from Health Connect ("55 min strength training · 6,738
   steps", today "So far: 1,538 steps"; the workout's icon, else a heart). Never sleep.
 - Entries below as plain rows separated by hairlines, each with a Muted line
@@ -192,8 +194,9 @@ undo, and it stays in Recently deleted for 30 days."). Close button at the botto
   default focus. (`ClipMoveRules` / `ClipAlreadyExistsException` already cover the logic.)
 ### Recaps tab (new)
 - Big year number (84 sp) with an arrow and swipe to earlier years.
-- The year's recap (title + quote), then "Year in pixels", then with the cycle on
-  "Your cycle and mood" ("How each phase felt, across 4 cycles").
+- The year's recap (title + quote), then "Year in pixels", then "Menstrual cycle",
+  always shown, with a drop icon. Second line: "How each phase felt, across 4 cycles",
+  "Your cycle and mood. No complete cycle yet", or "Your cycle and mood. Off for now".
 - "Months and weeks": one row per month (tap → month recap) with an expand toggle
   "4 weeks" that shows week chips ("9 to 15 Nov", tap → week recap). The current
   month says "Letter arrives on 1 December"; the current week says "Monday" (its letter arrives then).
@@ -216,7 +219,8 @@ ends ", so far".
 2. "… in short", label "Summary · what happened, in order.": the letter's summary.
 3. The counted sections:
    - **Week**: *Your week* (7 frames head 7 columns, Topics and People rows with a
-     Rose dot on each day; the workout icon on a frame when that switch is on),
+     Rose dot on each day; the activity icon on a frame when that switch is on, from
+     Health Connect or else the writing),
      *Your body*, *When*, *Since last week*.
    - **Month**: *Mood by weekday*, *Topics*, *Mood and topics*, *Your body*,
      *People*, *When*, *Places*, *Words*.
@@ -334,7 +338,10 @@ Honesty rules (all in the calculators, all unit-tested):
 - Charts: one series in Rose, counts in mono, a full text description for TalkBack.
 
 ### Your cycle and mood (`ui/cycle/CycleScreen.kt`)
-Opened from the cycle line, the Recaps tab row and "See your cycle and mood ›".
+Opened from the cycle line, the Recaps tab's "Menstrual cycle" row and "See your cycle
+and mood ›". With the cycle off it says what the page is ("See how your cycle and mood
+line up", not a tracker, the disclaimer) with a Rose "Turn on" (the same switch as
+Settings → Health → Cycle in your recap; starts a Health Connect read).
 Counted by `CycleCalculator` / `CycleAnalysis` (pure Kotlin) from period days alone.
 Top to bottom: today (drop + "Period day 4" / "Cycle day 21 · luteal"; "3 days late"
 past the average), the next period expected ("around 30 Nov", a day either side),
@@ -344,8 +351,7 @@ phase* (a table: phase, moved days / days, active kcal), *Mood pixels by cycle d
 (one row per cycle, ovulation marked "Ovulation, estimated", legend with counts),
 *Topics in each phase*, and *How it's estimated* ("Estimates · from your periods, not
 a tracker."; "No cycle app? Mark period days with the drop next to the mood on any
-day."). With the cycle off it points to Settings → Health; with no periods, "No
-periods yet".
+day."). With no periods: "No periods yet" and "Log a period".
 
 Estimation: periods are runs of period days (a one-day gap stays inside). Cycle
 length = mean of the last up to 6 complete cycles between 21 and 45 days, rounded

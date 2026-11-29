@@ -3,6 +3,7 @@ package com.onedayonesecond.ui.cycle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
+import kotlinx.coroutines.launch
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import androidx.media3.common.util.UnstableApi
@@ -69,6 +70,12 @@ class CycleViewModel(private val container: AppContainer) : ViewModel() {
     }.flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), CycleUiState())
 
     fun save(mark: Map<LocalDate, PeriodFlow?>, remove: Set<LocalDate>) = container.periodMarks.save(mark, remove, today)
+
+    /** The same switch as Settings → Health → Cycle in your recap; reads periods from Health Connect once it is on. */
+    fun turnOn() {
+        viewModelScope.launch { container.journalPrefs.setCycleEnabled(true) }
+        container.appScope.launch { runCatching { container.healthSync.sync(foreground = true) } }
+    }
 
     companion object {
         val Factory = viewModelFactory {

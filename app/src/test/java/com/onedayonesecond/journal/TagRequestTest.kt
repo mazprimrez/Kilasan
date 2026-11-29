@@ -86,4 +86,19 @@ class TagRequestTest {
         assertFalse(TagHash.needsTags(entry(1, "Typed so far", ProcessingState.PENDING), null))
         assertNull(TagHash.of(null))
     }
+
+    @Test
+    fun `tags from older rules are made again but keep counting until then`() {
+        // Version 1 hashed the words alone (SHA-256, first 16 bytes in hex).
+        val words = "Hari ini aku berenang."
+        val v1 = java.security.MessageDigest.getInstance("SHA-256").digest(words.toByteArray())
+            .take(16).joinToString("") { "%02x".format(it) }
+        assertTrue("tagged again under the new rules", TagHash.needsTags(entry(1, words), v1))
+        assertTrue("old tags still count meanwhile", TagHash.matches(words, v1))
+        assertTrue(TagHash.matches(words, TagHash.of(words)))
+        assertFalse(TagHash.needsTags(entry(1, words), TagHash.of(words)))
+        // Changed words: neither version counts.
+        assertFalse(TagHash.matches("Ga jadi berenang.", v1))
+        assertFalse(TagHash.matches(words, null))
+    }
 }

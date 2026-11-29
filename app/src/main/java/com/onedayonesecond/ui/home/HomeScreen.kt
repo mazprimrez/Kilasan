@@ -1,6 +1,6 @@
 package com.onedayonesecond.ui.home
 
-import com.onedayonesecond.journal.Activities
+import com.onedayonesecond.ui.body.movedDescription
 import com.onedayonesecond.ui.body.vector
 import com.onedayonesecond.ui.theme.PeriodMark
 
@@ -287,7 +287,7 @@ private fun MonthSheet(
                 PeriodMark.EXPECTED -> "period expected"
                 PeriodMark.NONE -> null
             },
-            workout?.let { "moved: ${it.type.lowercase()}, ${it.minutes} minutes, from Health Connect" },
+            workout?.let { movedDescription(it).replaceFirstChar(Char::lowercase) },
         )
         ContactFrame(
             kind = when {
@@ -312,7 +312,7 @@ private fun MonthSheet(
             mood = mood,
             marked = hasGalleryVideos,
             period = period,
-            workout = workout?.let { Activities.iconOfWorkout(it.type).vector() },
+            workout = workout?.main?.kind?.vector(),
             onClick = { onDayClick(date) },
             modifier = cell,
         ) {

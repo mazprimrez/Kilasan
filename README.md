@@ -3,20 +3,24 @@
 Kilasan is an Android diary built around one second of video a day. ("Kilasan" is
 Indonesian for a glimpse.) You record the day's second, add as much or as little as
 you like around it (a few lines, a voice note, a photo, a page from your notebook)
-and note how the day felt. Every week, month and year it writes you a letter about
-what you wrote, and at any time it can stitch your seconds into a single video.
-It also keeps a reading log: the books you are reading, and what you thought on
-which page.
+and note how the day felt. Every week, month and year it gives you a recap: the
+patterns it counted from your days, and a letter about them. At any time it can
+stitch your seconds into a single video. With Health Connect it also knows when you
+moved and when your period came, and it can show how your moods line up with your
+cycle. And it keeps a reading log: the books you are reading, and what you thought
+on which page.
 
 Kilasan is made for personal use. It holds the things its author wanted to keep in
 one place, which is why its contents are a bit random: a video diary, moods,
-letters, a year in pixels and a reading log.
+recaps, a year in pixels, workouts, a cycle and a reading log.
 
 Everything is kept on your phone, and there is no account to make. Three things can
 leave the phone, and each is your choice: a backup to your own Google Drive, the
-features that need an AI model (typing out voice notes and notebook pages, writing
-the letters and book summaries), and searching for a book, which sends what you
-typed or the ISBN you scanned to Open Library.
+features that need an AI model (typing out voice notes and notebook pages, tagging
+entries with topics, people and activities, writing the recaps' summaries and
+letters, and book summaries), and searching for a book, which sends what you typed
+or the ISBN you scanned to Open Library. Health Connect data is read on the phone
+and stays there; only the period days you mark yourself go into the backup.
 
 ## What it looks like
 
@@ -39,12 +43,30 @@ Kilasan is for:
 - **Saying more on the days that have more.** Write, talk, add photos, or
   photograph what you wrote on paper. Talking and handwriting are typed out for
   you, so everything ends up as words you can read back.
-- **Looking back.** A letter about each week, month and year, a picture of the
-  year's moods, and a reel of your seconds.
+- **Looking back.** A recap of each week, month and year, a picture of the year's
+  moods, how your cycle and your moods line up, and a reel of your seconds.
 
 It was built for one person's own use, and it shows in a few places: there is one
 language pairing it is tuned for (Indonesian mixed with English), and the AI
 backend answers a single Google account.
+
+## Where it is going
+
+The secret long-term plan: turn Kilasan into my own personal big data. A dataset
+with exactly one subject, and that subject is me.
+
+Every day drops a few more rows in: a second of video, the words around it, a mood,
+a place, the topics and people that came up, and, from Health Connect, workouts,
+steps, active calories and period days. One day on its own is just a day. A few
+years of them, though, start to answer the fun questions. What do my good weeks
+have in common? Am I happier on gym days, or in the week after my period? Who do I
+write about when things are going well? Did I really get less stressed this year,
+or does it just feel that way?
+
+So Kilasan keeps everything in a shape that can be counted, and does the counting
+on the phone, not in someone else's cloud. The recaps and the cycle analysis are
+the first things built on that pile of data. More will come as the years (and the
+rows) pile up.
 
 ## What it can do
 
@@ -64,11 +86,37 @@ backend answers a single Google account.
 
 **Looking back**
 
-- A month calendar with a frame from each day's second.
-- A letter for each week, month and year: what happened, a short note, a quote in
-  your own words, what changed since the period before, and two things to try.
+- A month calendar with a frame from each day's second, plus a drop on period days
+  and a small icon on days you moved.
+- A recap for each week, month and year, on one screen with Week / Month / Year
+  tabs. In a fixed order: what happened in short, your mood (by weekday or by
+  month), what you wrote about, how each topic felt, your body, the people you
+  mentioned, when you write, where you were, the words you used most, and a short
+  letter with something to try. Every number is counted on the phone; the model
+  only writes the summary and the letter.
+- While a week, month or year is still going, its recap shows a summary so far,
+  written once a day, and says when the full recap arrives.
+- Write a recap again from your entries as they are now (the old one comes back
+  with Undo), and write recaps for past weeks and months in one go.
 - The year in pixels: one cell per day in the colour of its mood, saved as a
   picture.
+
+**Body and cycle** (all off until you switch it on)
+
+- Connect Health Connect to read workouts, active calories, steps and periods from
+  the apps you already use (a watch app, a cycle app). Kilasan never reads sleep.
+- See the day's workout as an icon on the calendar and in the week's recap. Days
+  you only wrote about ("abis renang", "gym pagi") get the icon too, when Health
+  Connect has nothing that day.
+- A health line on each day: "55 min strength training · 6,738 steps".
+- Mark period days by hand, with a flow, if you don't use a cycle app. They are
+  written to Health Connect so your other apps see them too.
+- **Menstrual cycle** (under Year in pixels): how each phase felt, how much you
+  moved in each, every cycle side by side in mood pixels, and what you wrote about
+  in each phase. It is an analysis, not a tracker: phases are estimated from your
+  periods and say so.
+- **Your body** in each recap: the days you moved against your mood, your
+  activities, active calories, and, if you want it there, your cycle phases.
 
 **Reading**
 
@@ -96,17 +144,19 @@ backend answers a single Google account.
 
 ```
  camera ─▶ trim ─▶ one second per day ──┐
- writing, voice notes, photos, pages ───┼─▶ kept on the phone ─▶ reel ─▶ Movies/Kilasan
- mood, place ───────────────────────────┘      │        │
-                                                │        └─▶ your Google Drive (when you tap Back up now)
-                                                ▼
-                  voice notes, notebook and pen pages, a period's entries
-                                                │
-                                                ▼
-                        the backend (Cloud Run) ─▶ Gemini Flash-Lite
-                                                │
-                                                ▼
-                              typed-out words and letters, back on the phone
+ writing, voice notes, photos, pages ───┤
+ mood, place ───────────────────────────┼─▶ kept on the phone ─▶ reel ─▶ Movies/Kilasan
+ Health Connect: workouts, steps, ──────┘      │   │    │
+   active calories, periods                    │   │    └─▶ your Google Drive (when you tap Back up now)
+                                               │   └─▶ counted on the phone: recaps' numbers, cycle analysis
+                                               ▼
+              voice notes, notebook and pen pages, entries to tag, a period's entries
+                                               │
+                                               ▼
+                       the backend (Cloud Run) ─▶ Gemini Flash-Lite
+                                               │
+                                               ▼
+               typed-out words, tags, summaries and letters, back on the phone
 ```
 
 - **The second.** The camera records up to five seconds, and the trim screen picks
@@ -120,16 +170,27 @@ backend answers a single Google account.
   is sent to a small backend, which asks Google's Gemini Flash-Lite model for the
   words and sends them back. Ordinary photos are never sent. Offline, the entry
   waits and is retried by itself.
-- **Letters.** A job on the phone runs each night after 9 pm and writes whichever
-  letter is due: the week's on Sunday, the month's on the 1st, the year's on 31
-  December. It sends that period's entries and numbers to the backend, which
-  returns the letter. A period needs three days with an entry. The quote is checked
-  against your entries, so a letter never shows words you did not write.
+- **Tags.** Each entry with words is sent to the backend once to be tagged with its
+  topics ("Work"), people ("Raka") and activities ("Swimming"), in the background
+  and only online. Tags count only while the entry's words are unchanged. When the
+  tagging rules get better, every entry is tagged again by itself, and the old tags
+  keep counting until then.
+- **Recaps.** Everything you see as a number (topics, moods, people, places, words,
+  your body, your cycle) is counted on the phone from your entries, moods, tags and
+  Health Connect. A job runs early each morning and writes whichever recap is due,
+  the day after its period ends: the week's on Monday, the month's on the 1st, the
+  year's on 1 January. It sends that period's entries and numbers to the backend,
+  which returns the summary and the letter. A period needs three days with an entry.
+  The quote can paraphrase or combine your own words, never invent new ones.
+- **Health Connect.** Read on the phone, once a day and whenever the app opens,
+  from the day you connected it. Workouts, steps and active calories are a copy
+  that is never backed up. Period days come from your cycle app; the ones you mark
+  in Kilasan are written back to Health Connect.
 - **The backend** is a FastAPI service on Cloud Run ([backend/](backend/README.md)).
   It holds no data. It answers one Google account only: the app sends proof of who
   is signed in with each request, and Google confirms it. The model is named by one
   setting, so moving to a newer one is a one-line change. Without a backend
-  configured, nothing is sent and those two features simply say so.
+  configured, nothing is sent and the features that need it simply say so.
 - **Books.** Search goes straight from the phone to Open Library, which is free and
   needs no key; covers come from there too. Barcodes are read on
   the phone. Books and thoughts live in the same database as the journal. A book's
@@ -152,14 +213,17 @@ Four tabs at the bottom: **Days**, **Recaps**, **Books**, **Reel**.
 ```
 Days (calendar)
   ├─ tap a day ──▶ Day page ──⋯──▶ Replace / Move to another day / Caption / Place / Delete
-  │                  ├─ the second, playable ── mood ── place
+  │                  ├─ the second, playable ── mood ── period ── place
+  │                  ├─ cycle line ──▶ Period sheet (on a period day) / Menstrual cycle
+  │                  ├─ health line: workout and steps from Health Connect
   │                  └─ entries: written, voice note, notebook page, pen page, photos
   └─ Add to today ──▶ Record ──▶ Camera ──▶ Trim ──▶ Day page ("saved", Undo)
                       │            └─ or pick an existing video (gallery / Google Photos)
-                      └─ Write / Voice note / Photo / Draw with S Pen
+                      └─ Write / Voice note / Photo / Draw with S Pen / Period
 Recaps (one page per year, swipe between years)
-  ├─ the year's letter ── Year in pixels ──▶ Download PNG
-  └─ months, opening out into weeks ──▶ Week / Month / Year recap
+  ├─ the year's recap ── Year in pixels ──▶ Download PNG
+  ├─ Menstrual cycle ──▶ Your cycle and mood (Turn on, when it is off)
+  └─ months, opening out into weeks ──▶ Recap (Week / Month / Year tabs)
 Books
   ├─ + ──▶ Add a book (search / scan the barcode / add by hand) ──▶ "added", Undo
   ├─ Reading now ──▶ Book page ──⋯──▶ Mark as finished / Edit book / Change cover / Remove book
@@ -177,6 +241,9 @@ Settings (the gear on every tab)
   ├─ Daily reminder (on / off, and at what time)
   ├─ Text on each second · the range a reel starts with
   ├─ Tag entries with a place (on / off)
+  ├─ Health: Health Connect · Workout next to your mood · Health line on each day
+  │          · Cycle in your recap · Use your cycle in letters · Delete period days marked here
+  ├─ Recaps: write recaps for past weeks and months · Show people in Recap · tags
   ├─ Google Drive backup
   └─ Recently deleted · About Kilasan (where book data comes from)
 ```
@@ -192,7 +259,8 @@ covers and thoughts' media in `filesDir/books/`, and deleted seconds wait in
 | Path | What lives there |
 | --- | --- |
 | `data/` | Room entities, DAOs, database and migrations, repositories, file paths |
-| `journal/` | Recap periods and rules, recap writing, typing out entries, adding entries |
+| `journal/` | Recap periods and rules, recap writing, the summary so far, typing out and tagging entries; everything the recaps count (`PatternsCalculator`, `BodyPatterns`, `Moving`) and the cycle (`CycleCalculator`, `CycleAnalysis`), with their sentences |
+| `health/` | Health Connect: reading workouts, steps, active calories and periods, writing period days, the sync |
 | `books/` | Book search (Open Library), ISBNs, adding books and thoughts, the book summary |
 | `ai/` | The client for the AI backend |
 | `location/` | The place line: one location fix per entry, turned into a short name |
@@ -204,15 +272,17 @@ covers and thoughts' media in `filesDir/books/`, and deleted seconds wait in
 | `ui/nav/` | Routes, the navigation host and the tab bar |
 | `ui/home/` | Days tab: month calendar; the Recently deleted page |
 | `ui/day/` | Day page, Add sheet, move dialog, write / voice / pen screens |
-| `ui/recaps/` | Recaps tab, recap page, year in pixels |
+| `ui/recaps/` | Recaps tab, the Recap screen and its sections (Your body included), year in pixels |
+| `ui/cycle/` | Menstrual cycle (Your cycle and mood), the Period sheet |
+| `ui/body/` | Shared pieces for the body: the mood track rows, activity icons |
 | `ui/books/` | Books tab, Add a book and the barcode scanner, book page, Log a thought, summary |
 | `ui/about/` | About page, with the credit for book data |
 | `ui/reel/` | Reel tab (uses the view models in `ui/compile/` and `ui/backup/`) |
-| `ui/settings/` | Settings (the gear on every tab), and the pages for the reel's text and the Drive backup |
+| `ui/settings/` | Settings (the gear on every tab), the pages for the reel's text and the Drive backup, and the Health Connect explanation page |
 | `ui/compile/` | Range selection, stitching, export; the preview of text on a frame |
 | `ui/backup/` | Drive backup state |
 | `ui/gallery/` | One day's gallery videos, to pick from |
-| `work/` | Daily reminder; nightly recaps; typing out entries once back online; covers and book summaries once back online |
+| `work/` | Daily reminder; nightly recaps; typing out and tagging entries once back online; the daily Health Connect read; covers and book summaries once back online |
 
 Architecture is MVVM with a hand-rolled `AppContainer` for dependencies. No DI
 framework — the graph is a couple of dozen objects.
@@ -306,17 +376,40 @@ from source is covered in [docs/BUILDING.md](docs/BUILDING.md).
   ("Kemang, Jakarta Selatan") from one location fix; the coordinates are not
   stored and nothing is tracked in between. A day's place can be changed or
   removed from its ⋯ menu. Without the permission, place lines are simply left out.
-- **Recaps.** A letter about each week (written on Sunday night), each month (on
-  the 1st of the next) and each year (on 31 December): what happened, a note, a
-  quote in your own words, what changed since the period before, and two things to
-  try. A period needs at least three days with an entry. The quote is checked
-  against your entries on the phone, so it is never something you did not write.
+- **Recaps.** One screen for each week, month and year, written the day after it
+  ends (Monday, the 1st, 1 January). Its sections are counted on the phone and
+  never rest on fewer than two days; a comparison with the period before uses the
+  same span ("1–16 Oct" against "1–16 Nov"); moods are averages and never "mostly";
+  and wherever a mood sits next to something else, the page says that happening on
+  the same day doesn't prove one caused the other. The model writes only the title,
+  the quote, the summary, the letter and something to try. A period needs at least
+  three days with an entry. A period still going shows its summary so far.
   See [docs/JOURNAL_BACKEND.md](docs/JOURNAL_BACKEND.md).
+- **Moving.** Health Connect first, your writing as the fallback: a day with a
+  workout uses it; a day without one uses the activities in your entries' tags; both
+  count when they name different activities; and a more specific word of yours
+  ("freediving") replaces Health Connect's ("swimming") and keeps its minutes.
 - **Year in pixels.** One column per month, one row per day, each cell the colour of
   that day's mood. "Download PNG" saves a 1080 × 1920 picture to Pictures/Kilasan.
 - **Messages.** "Today's second is saved." and its like stay for at least ten
   seconds, wait while they are being touched or have keyboard focus, can be closed
   by hand, and are announced politely by screen readers without taking focus.
+
+### Body and cycle
+
+- **Off by default.** Every switch in Settings → Health starts off, and the
+  Health Connect permissions are asked for only from there (with a page that says
+  what is read, what is written and where it goes).
+- **Periods.** From your cycle app through Health Connect. A day you mark in
+  Kilasan counts only where Health Connect has no period within a week, so a cycle
+  your cycle app knows is never changed by a hand mark. Tap the period row on a day
+  to mark it, hold it (or tap the cycle line on a period day) for the Period sheet.
+- **Estimates, not tracking.** Cycle length is the average of your last six
+  complete cycles (28 until there are two); ovulation is estimated 14 days before
+  the next period, the fertile window is the five days before it plus that day.
+  Phases are counted only in complete cycles and on days with a mood. Don't use any
+  of it to plan or avoid a pregnancy.
+- **No sleep.** Kilasan never asks for or reads sleep data.
 
 ### Books
 
@@ -372,7 +465,8 @@ from source is covered in [docs/BUILDING.md](docs/BUILDING.md).
   access to your Google account can watch them. They are filed one folder per
   month: `Kilasan/2026-11/2026-11-07.mp4`. Each day's journal goes beside its
   clip: a small JSON file with the mood, place and entries, and the entries' voice
-  notes, photos and pen pages; recaps are saved too. Books go in `Kilasan/books/`,
+  notes, photos and pen pages, and the period days you marked in Kilasan; recaps are
+  saved too. Nothing read from Health Connect is backed up. Books go in `Kilasan/books/`,
   each with its cover and its thoughts. It only ever sees files it
   created (`drive.file` scope). A dropped connection is retried automatically, the
   screen stays on during a backup, and a run that still fails can simply be tapped

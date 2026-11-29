@@ -220,7 +220,12 @@ fun DayScreen(
                         onLogPeriod = { loggingPeriod = true },
                         modifier = Modifier.padding(start = ScreenPadding, top = 4.dp, end = ScreenPadding, bottom = 12.dp),
                     )
-                    BodyLines(state, onOpenCycle, Modifier.padding(horizontal = ScreenPadding).padding(bottom = 12.dp))
+                    BodyLines(
+                        state,
+                        onOpenCycle,
+                        onLogPeriod = if (!date.isAfter(LocalDate.now())) ({ loggingPeriod = true }) else null,
+                        modifier = Modifier.padding(horizontal = ScreenPadding).padding(bottom = 12.dp),
+                    )
                 }
 
                 if (state.loaded && state.clip == null) {
@@ -669,19 +674,30 @@ private fun PeriodRow(body: DayBody, onToggle: () -> Unit, onLog: () -> Unit) {
 
 /** The cycle line (opens Your cycle and mood) and the health line, under the day's header. */
 @Composable
-private fun BodyLines(state: DayUiState, onOpenCycle: () -> Unit, modifier: Modifier = Modifier) {
+private fun BodyLines(
+    state: DayUiState,
+    onOpenCycle: () -> Unit,
+    onLogPeriod: (() -> Unit)?,
+    modifier: Modifier = Modifier,
+) {
     val body = state.body
     val cycle = body.cycle
     val health = body.healthLine
     if ((cycle == null || !body.cycleOn) && health == null) return
     Column(modifier) {
         if (cycle != null && body.cycleOn) {
+            // On a period day (logged or expected, not ahead) the line opens the Period sheet; else the analysis.
+            val logs = cycle.periodDay != null && onLogPeriod != null
             Row(
                 Modifier
                     .fillMaxWidth()
                     .offset(x = (-8).dp)
                     .clip(Corners.Card)
-                    .clickable(role = Role.Button, onClickLabel = "Open your cycle and mood", onClick = onOpenCycle)
+                    .clickable(
+                        role = Role.Button,
+                        onClickLabel = if (logs) "Log period" else "Open your cycle and mood",
+                        onClick = if (logs) onLogPeriod!! else onOpenCycle,
+                    )
                     .defaultMinSize(minHeight = 48.dp)
                     .padding(horizontal = 8.dp),
                 verticalAlignment = Alignment.CenterVertically,

@@ -142,7 +142,11 @@ class DemoSeed {
         ),
         Day(
             "2026-11-13", Mood.GOOD, "Kemang, Jakarta Selatan", "makan malam sama Ibu", 0xFFF7BDD0.toInt(),
-            listOf("20:45" to "Makan malam sama Ibu di Kemang. For the first time this week I wasn't thinking about work."),
+            listOf(
+                // Only in the writing (no Health Connect workout that day): the calendar still shows the swim.
+                "06:50" to "Renang 1 km pagi sebelum kerja, airnya dingin banget.",
+                "20:45" to "Makan malam sama Ibu di Kemang. For the first time this week I wasn't thinking about work.",
+            ),
         ),
         Day(
             "2026-11-14", Mood.GREAT, "Senayan, Jakarta Selatan", "lari pagi", 0xFFF9D3E0.toInt(),
@@ -325,6 +329,7 @@ class DemoSeed {
             if (has("gym") && !has("skip gym")) add("Gym")
             if (has("jalan sore")) add("Walking")
             if (has("lari")) add("Running")
+            if (has("renang")) add("Swimming")
             if (has("blog")) add("Writing")
         }
         val people = listOf("Raka", "Ibu", "Dinda").filter { it in text }

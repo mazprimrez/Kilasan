@@ -213,8 +213,8 @@ private fun YearPage(
             Icon(LineIcons.ChevronRight, contentDescription = null, tint = Palette.Muted, modifier = Modifier.size(20.dp))
         }
 
-        // Only with cycle data: how each phase felt, across the complete cycles.
-        if (state.cycles > 0) {
+        // Always there, so the cycle analysis can be found before it is switched on.
+        run {
             Hairline()
             Row(
                 Modifier
@@ -229,9 +229,13 @@ private fun YearPage(
                     Icon(LineIcons.Drop, contentDescription = null, tint = Palette.Rose, modifier = Modifier.size(20.dp))
                 }
                 Column(Modifier.weight(1f).padding(start = 12.dp)) {
-                    Text("Your cycle and mood", style = AppType.Body, color = Palette.Ink)
+                    Text("Menstrual cycle", style = AppType.Body, color = Palette.Ink)
                     Text(
-                        "How each phase felt, across ${state.cycles} cycle${if (state.cycles == 1) "" else "s"}",
+                        when {
+                            !state.cycleOn -> "Your cycle and mood. Off for now"
+                            state.cycles == 0 -> "Your cycle and mood. No complete cycle yet"
+                            else -> "How each phase felt, across ${state.cycles} cycle${if (state.cycles == 1) "" else "s"}"
+                        },
                         style = AppType.Meta,
                         color = Palette.Muted,
                     )
