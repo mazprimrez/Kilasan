@@ -120,7 +120,7 @@ class RecapPagesUiTest {
         rule.onNodeWithText("See your cycle and mood").performScrollTo()
         rule.onNodeWithText("Monday to Wednesday were the end of your follicular phase", substring = true).assertExists()
         rule.onNodeWithTag("moodDrivers").performScrollTo()
-        rule.onNodeWithText("Not enough harder days to compare yet.", useUnmergedTree = true).assertExists()
+        rule.onNodeWithText("Too few harder days yet.", useUnmergedTree = true).assertExists()
     }
 
     @Test

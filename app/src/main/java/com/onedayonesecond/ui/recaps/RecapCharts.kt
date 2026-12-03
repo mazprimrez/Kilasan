@@ -47,12 +47,9 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
-import androidx.compose.ui.text.SpanStyle
-import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -94,16 +91,8 @@ internal fun Modifier.hairlineAbove(): Modifier =
 @Composable
 internal fun SectionLabel(label: String, modifier: Modifier = Modifier) {
     val name = label.substringBefore(" · ")
-    val rest = label.substringAfter(" · ", "")
-    Text(
-        buildAnnotatedString {
-            withStyle(SpanStyle(color = Palette.Rose, fontWeight = FontWeight.SemiBold)) { append(name) }
-            if (rest.isNotEmpty()) append(" · $rest")
-        },
-        style = AppType.Meta,
-        color = Palette.Muted,
-        modifier = modifier.padding(top = 4.dp),
-    )
+    if (name.isBlank()) return
+    Text(name, style = AppType.Meta, color = Palette.Rose, fontWeight = FontWeight.SemiBold, modifier = modifier.padding(top = 4.dp))
 }
 
 /**

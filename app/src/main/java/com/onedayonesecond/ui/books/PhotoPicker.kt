@@ -52,7 +52,7 @@ fun rememberPhotoPicker(onPhoto: (Uri) -> Unit): PhotoPicker {
         try {
             takePhoto.launch(FileProvider.getUriForFile(context, "${context.packageName}.files", file))
         } catch (e: ActivityNotFoundException) {
-            container.messages.show("No camera app was found on this phone. Choose from your photos instead.")
+            container.messages.show("No camera app found. Choose a photo instead.")
         }
     }
 
@@ -63,8 +63,7 @@ fun rememberPhotoPicker(onPhoto: (Uri) -> Unit): PhotoPicker {
             openCamera()
         } else {
             container.messages.show(
-                "The camera isn't allowed for Kilasan. Allow it in your phone's Settings, under Apps, " +
-                    "or choose from your photos.",
+                "Camera is off. Turn it on in Settings, or choose a photo.",
             )
         }
     }

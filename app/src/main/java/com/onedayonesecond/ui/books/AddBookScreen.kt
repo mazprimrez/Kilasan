@@ -195,8 +195,7 @@ fun AddBookScreen(
             when (val state = search) {
                 SearchState.Idle -> item(key = "idle") {
                     MetaText(
-                        "Search by title, author or ISBN, or scan the barcode on the back cover. " +
-                            "Then tap your edition to add it.",
+                        "Search by title, author or ISBN, or scan the barcode.",
                         Modifier.padding(horizontal = ScreenPadding).padding(top = 8.dp),
                     )
                 }
@@ -228,10 +227,6 @@ fun AddBookScreen(
                             Column(Modifier.padding(top = 8.dp)) {
                                 Hairline(Modifier.padding(horizontal = ScreenPadding))
                                 BodyText("Can't find your edition?", Modifier.padding(horizontal = ScreenPadding).padding(top = 16.dp))
-                                SmallText(
-                                    "Page counts differ between editions, and your progress depends on the right one.",
-                                    Modifier.padding(horizontal = ScreenPadding).padding(top = 2.dp),
-                                )
                                 TextAction(
                                     "Add it yourself with a cover photo",
                                     { byHand = true },
@@ -244,7 +239,7 @@ fun AddBookScreen(
 
                     SearchOutcome.NoResults -> item(key = "none") {
                         StateCard("No books match “${state.query}”", card) {
-                            BodyText("Check the spelling, search by the author, or scan the barcode on the back.")
+                            BodyText("Try the author, or scan the barcode.")
                             TextAction(
                                 "Add it yourself with a photo of the cover",
                                 { byHand = true },
@@ -256,8 +251,7 @@ fun AddBookScreen(
                     SearchOutcome.Offline -> item(key = "offline") {
                         StateCard("No internet right now", card) {
                             BodyText(
-                                "Book search needs a connection. You can add the book yourself now and the cover " +
-                                    "is filled in once you're back online.",
+                                "Add it yourself; the cover fills in later.",
                             )
                             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                                 RoseButton("Try again", { runSearch(state.query) })
@@ -269,8 +263,7 @@ fun AddBookScreen(
                     SearchOutcome.Unavailable -> item(key = "unavailable") {
                         StateCard("Book search isn't answering right now", card) {
                             BodyText(
-                                "It relies on a free service that is sometimes busy, so it may work again later. " +
-                                    "You can add the book yourself meanwhile.",
+                                "Try again later, or add it yourself.",
                             )
                             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                                 RoseButton("Try again", { runSearch(state.query) })
@@ -366,7 +359,7 @@ private fun AddByHand(isbn: String, title: String, onBack: () -> Unit, onAdded: 
             Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = ScreenPadding),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            MetaText("Only the title is needed. The page count is what lets your progress be shown.")
+            MetaText("Only the title is needed.")
 
             // The cover of the reader's own copy, or the title on a blush cover until there is one.
             Row(Modifier.padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -390,7 +383,7 @@ private fun AddByHand(isbn: String, title: String, onBack: () -> Unit, onAdded: 
                 bookIsbn,
                 { text -> bookIsbn = text.filter { it.isDigit() || it == '-' || it == 'X' || it == 'x' }.take(17) },
                 KeyboardType.Ascii,
-                supporting = "On the back cover, by the barcode. With it, the cover can be looked up.",
+                supporting = "By the barcode. Finds the cover.",
             )
             Spacer(Modifier.height(8.dp))
         }

@@ -134,8 +134,7 @@ fun DayOptionsSheet(
             ActionRow(
                 "Delete this second",
                 onDelete,
-                subtitle = "Writing and photos stay. Undo, or restore from Recently deleted " +
-                    "for ${DeletedClip.KEEP_DAYS} days",
+                subtitle = "Writing and photos stay",
                 icon = LineIcons.Trash,
                 titleColor = Palette.Error,
             )
@@ -186,7 +185,7 @@ fun CaptionDialog(date: LocalDate, current: String, onSave: (String) -> Unit, on
             value = text,
             onValueChange = { text = it.take(Captions.MAX_LENGTH) },
             label = { Text("Caption") },
-            supportingText = { Text("${text.length} of ${Captions.MAX_LENGTH}. Leave empty to remove it.") },
+            supportingText = { Text("${text.length} / ${Captions.MAX_LENGTH}") },
             // One line to type: where it wraps on the reel is decided when it is drawn.
             singleLine = true,
             keyboardOptions = KeyboardOptions(
@@ -258,8 +257,7 @@ fun PlaceDialog(
             )
             if (notFound) {
                 MetaText(
-                    "The phone couldn't tell where it is. Check that location is on and allowed " +
-                        "for Kilasan, or type the place.",
+                    "Couldn't find your location. Type the place instead.",
                     Modifier.padding(top = 8.dp),
                     color = Palette.Ink,
                 )

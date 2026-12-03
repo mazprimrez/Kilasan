@@ -5,7 +5,9 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
@@ -42,7 +44,6 @@ import com.onedayonesecond.journal.RecapPeriod
 import com.onedayonesecond.journal.TopicRules
 import com.onedayonesecond.ui.theme.AppType
 import com.onedayonesecond.ui.theme.BackBar
-import com.onedayonesecond.ui.theme.BodyText
 import com.onedayonesecond.ui.theme.Hairline
 import com.onedayonesecond.ui.theme.IconAction
 import com.onedayonesecond.ui.theme.LineIcons
@@ -50,7 +51,6 @@ import com.onedayonesecond.ui.theme.MessageAction
 import com.onedayonesecond.ui.theme.Palette
 import com.onedayonesecond.ui.theme.RoseButton
 import com.onedayonesecond.ui.theme.ScreenPadding
-import com.onedayonesecond.ui.theme.SmallText
 import com.onedayonesecond.ui.theme.TextAction
 import com.onedayonesecond.ui.theme.appTextFieldColors
 import com.onedayonesecond.work.JournalWork
@@ -62,8 +62,6 @@ import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import java.time.LocalDate
-import java.time.format.TextStyle
-import java.util.Locale
 
 /** A tracked topic with how many days it came up this month. */
 data class TrackedRow(val id: Long, val name: String, val description: String?, val days: Int)
@@ -72,16 +70,14 @@ data class TopicsUiState(
     val loaded: Boolean = false,
     val tracked: List<TrackedRow> = emptyList(),
     val suggestions: List<TopicRules.Suggestion> = emptyList(),
-    val monthName: String = "",
 ) {
-    /** "6 topics · 2 suggestions to review", for the row in Settings. */
+    /** "6 topics · 2 suggested", for the row in Settings. */
     val summary: String
         get() {
             val topics = if (tracked.size == 1) "1 topic" else "${tracked.size} topics"
             return when (suggestions.size) {
                 0 -> topics
-                1 -> "$topics · 1 suggestion to review"
-                else -> "$topics · ${suggestions.size} suggestions to review"
+                else -> "$topics · ${suggestions.size} suggested"
             }
         }
 }
@@ -112,7 +108,6 @@ class TopicsViewModel(private val app: OneDayApp) : ViewModel() {
                 tracked.map { it.name },
                 decisions.filter { it.periodKey == month.key },
             ),
-            monthName = month.month.month.getDisplayName(TextStyle.FULL, Locale.getDefault()),
         )
     }.flowOn(Dispatchers.Default)
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), TopicsUiState())
@@ -123,11 +118,11 @@ class TopicsViewModel(private val app: OneDayApp) : ViewModel() {
             val problem = when (val result = topics.add(name, LocalDate.now())) {
                 is TopicRepository.AddResult.Added -> {
                     JournalWork.tagWhenOnline(app)
-                    container.messages.show("Tracking ${result.name}. This month is sorted again.")
+                    container.messages.show("Tracking ${result.name}.")
                     null
                 }
                 is TopicRepository.AddResult.AlreadyTracked -> "You already track ${result.name}."
-                TopicRepository.AddResult.Movement -> "Movement shows under Your body, so it doesn't need a topic."
+                TopicRepository.AddResult.Movement -> "Movement is already under Your body."
                 TopicRepository.AddResult.Blank -> "Type a topic first."
             }
             onDone(problem)
@@ -150,7 +145,7 @@ class TopicsViewModel(private val app: OneDayApp) : ViewModel() {
         container.appScope.launch {
             topics.stopTracking(row.id)
             container.messages.show(
-                "Stopped tracking ${row.name}. Your entries are unchanged.",
+                "Stopped tracking ${row.name}.",
                 MessageAction("Undo", run = { topics.resumeTracking(row.id) }),
             )
         }
@@ -185,15 +180,8 @@ fun TopicsScreen(
     Column(Modifier.fillMaxSize()) {
         BackBar(onBack, title = "Topics to track")
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(bottom = 32.dp)) {
-            BodyText(
-                "Recaps sort what you write into these topics, so the same thing always lands in the same row. " +
-                    "A topic counts once a day, however many entries mention it.",
-                Modifier.padding(horizontal = ScreenPadding, vertical = 4.dp),
-                color = Palette.Muted,
-            )
-
             if (state.suggestions.isNotEmpty()) {
-                Heading("Suggested from your writing", icon = true)
+                Heading("Suggested", icon = true)
                 state.suggestions.forEachIndexed { i, s ->
                     if (i > 0) Hairline()
                     Column(
@@ -201,7 +189,7 @@ fun TopicsScreen(
                     ) {
                         Text(s.name, style = AppType.Heading, color = Palette.Ink)
                         Text(
-                            "Came up on ${days(s.days)} in ${state.monthName}" + if (s.quote.isNotBlank()) ", like “${s.quote}”" else "",
+                            "${days(s.days)} · “${s.quote}”".removeSuffix(" · “”"),
                             style = AppType.Meta,
                             color = Palette.Muted,
                             modifier = Modifier.padding(top = 2.dp),
@@ -212,10 +200,6 @@ fun TopicsScreen(
                         }
                     }
                 }
-                SmallText(
-                    "Not now hides a suggestion until it comes up on ${TopicRules.DISMISS_EXTRA_DAYS} more days.",
-                    Modifier.padding(horizontal = ScreenPadding).padding(bottom = 8.dp),
-                )
                 Hairline()
             }
 
@@ -234,18 +218,14 @@ fun TopicsScreen(
                         Text(row.name, style = AppType.Body, color = Palette.Ink)
                         val line = when {
                             row.days == 0 -> "Not this month"
-                            row.description != null -> "${row.description} · ${days(row.days)}"
-                            else -> "${days(row.days)} in ${state.monthName}"
+                            else -> "${days(row.days)} this month"
                         }
                         Text(line, style = AppType.Meta, color = Palette.Muted)
                     }
                     IconAction(LineIcons.Close, "Stop tracking ${row.name}", { viewModel.stop(row) }, tint = Palette.Muted)
                 }
             }
-            SmallText(
-                "A topic shows in Recap once it comes up on 2 or more days. Removing one keeps your entries; it only leaves Recap.",
-                Modifier.padding(horizontal = ScreenPadding, vertical = 8.dp),
-            )
+            Spacer(Modifier.height(8.dp))
             Hairline()
 
             Heading("Add a topic")
@@ -261,7 +241,6 @@ fun TopicsScreen(
                         problem = null
                     },
                     label = { Text("New topic") },
-                    placeholder = { Text("e.g. Gardening") },
                     isError = problem != null,
                     supportingText = problem?.let { message -> { Text(message) } },
                     singleLine = true,
@@ -273,10 +252,6 @@ fun TopicsScreen(
                 )
                 RoseButton("Add", { submit() })
             }
-            SmallText(
-                "Gym, runs and freediving don’t need a topic: they show under Your body.",
-                Modifier.padding(horizontal = ScreenPadding),
-            )
         }
     }
 }

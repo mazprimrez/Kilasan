@@ -323,16 +323,15 @@ class RecapViewModel(
 
     private fun reason(outcome: RecapGenerator.Outcome): String = when (outcome) {
         RecapGenerator.Outcome.Offline ->
-            "Your phone is offline, so a new version couldn't be written. The letter below hasn't changed."
+            "You're offline. The letter is unchanged."
         RecapGenerator.Outcome.NotSetUp ->
-            "The AI service isn't set up in this build of the app. The letter below hasn't changed."
+            "Letters aren't set up in this build."
         is RecapGenerator.Outcome.NotEnough -> {
             val days = "${outcome.daysWithEntries} day${if (outcome.daysWithEntries == 1) " has" else "s have"}"
-            "Only $days entries now, and a letter needs ${RecapRules.MIN_DAYS_WITH_ENTRIES} or more. " +
-                "The letter below hasn't changed."
+            "Only $days entries now; a letter needs ${RecapRules.MIN_DAYS_WITH_ENTRIES}."
         }
         is RecapGenerator.Outcome.Failed ->
-            "The server had a problem writing a new version. The letter below hasn't changed."
+            "Couldn't write a new version. The letter is unchanged."
         RecapGenerator.Outcome.Written -> ""
     }
 

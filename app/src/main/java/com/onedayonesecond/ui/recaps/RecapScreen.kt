@@ -310,7 +310,7 @@ private fun Finished(
     // 2. "… in short", from the letter.
     if (letter != null && letter.summary.isNotBlank()) {
         PatternSection(
-            PatternsWords.Section(PatternsLabels.inShort(period, p.span), "Summary · what happened, in order."),
+            PatternsWords.Section(PatternsLabels.inShort(period, p.span), ""),
             first = true,
         ) { BodyText(letter.summary) }
     }
@@ -633,7 +633,7 @@ private fun WritingPlaceholder(period: RecapPeriod) {
                 Box(Modifier.fillMaxWidth(width).height(12.dp).clip(RoundedCornerShape(6.dp)).background(Palette.Blush.copy(alpha = 0.5f)))
             }
         }
-        MetaText("Takes about a minute. You can leave this screen, it will be in Recaps when it's ready.")
+        MetaText("Takes about a minute.")
     }
 }
 
@@ -643,12 +643,12 @@ private fun NotEnough(period: RecapPeriod, daysWritten: Int, today: LocalDate, o
     val min = RecapRules.MIN_DAYS_WITH_ENTRIES
     if (today in period.start..period.end) {
         StateCard("Your letter needs a few more days") {
-            BodyText("You've written on $days this ${period.noun}. Write on $min or more and your letter arrives ${period.arrival()}.")
+            BodyText("Written on $days so far. Write on $min for a letter ${period.arrival()}.")
             RoseButton("Write about today", onWrite, icon = LineIcons.Write)
         }
     } else {
         StateCard("No letter for that ${period.noun}") {
-            BodyText("You wrote on $days that ${period.noun}. A letter needs $min or more days of writing, so none was written.")
+            BodyText("Written on $days. A letter needs $min.")
         }
     }
 }
@@ -674,9 +674,9 @@ private fun NotDue(period: RecapPeriod, status: RecapStatus.NotDue) {
 @Composable
 private fun Missing(period: RecapPeriod, failure: RecapFailure?, onWriteNow: () -> Unit, onBack: () -> Unit) {
     val text = when (failure?.reason) {
-        RecapFailureReason.OFFLINE -> "Your phone was offline ${failure.at.asMoment()}. Your entries are safe and nothing was lost."
+        RecapFailureReason.OFFLINE -> "Your phone was offline ${failure.at.asMoment()}. Your entries are safe."
         RecapFailureReason.FAILED, RecapFailureReason.NOT_SET_UP ->
-            "The letter couldn't be written ${failure.at.asMoment()}. Your entries are safe and nothing was lost."
+            "The letter couldn't be written ${failure.at.asMoment()}. Your entries are safe."
         null -> "This letter hasn't been written yet. Your entries are safe."
     }
     StateCard("This ${period.noun}'s letter wasn't written") {

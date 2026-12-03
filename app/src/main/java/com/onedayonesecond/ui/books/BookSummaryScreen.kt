@@ -135,10 +135,8 @@ fun BookSummaryScreen(
                     !enough -> "Written before some thoughts were removed. A new one needs " +
                         "${BookRules.MIN_THOUGHTS_FOR_SUMMARY} thoughts with words." to null
                     problem == Outcome.Offline ->
-                        "Your thoughts have changed since this was written. It will be written again when " +
-                            "you're back online." to "Try now"
-                    problem != null -> "Your thoughts have changed since this was written, and writing it again " +
-                        "didn't work." to "Try again"
+                        "Your thoughts changed. It's rewritten when you're online." to "Try now"
+                    problem != null -> "Your thoughts changed, and rewriting it didn't work." to "Try again"
                     else -> null
                 },
                 onRetry = ::write,
@@ -164,8 +162,7 @@ fun BookSummaryScreen(
                 val min = BookRules.MIN_THOUGHTS_FOR_SUMMARY
                 StateCard(if (needed == 1) "Your summary needs one more thought" else "Your summary needs $needed more thoughts") {
                     BodyText(
-                        "You've logged ${BookLabels.thoughts(withWords)} with words on ${current.title}. " +
-                            "Log $min or more and your summary and review ideas appear here.",
+                        "${BookLabels.thoughts(withWords)} so far. Log $min for a summary.",
                     )
                     // One pip per thought needed; the filled ones are logged.
                     Row(Modifier.clearAndSetSemantics { }, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -185,7 +182,7 @@ fun BookSummaryScreen(
                             )
                         }
                     }
-                    SmallText("A photo of a page on its own doesn't count; add a line to it and it does.")
+                    SmallText("A photo needs a line of text to count.")
                     RoseButton("Log a thought", onAddThought, icon = LineIcons.Write)
                 }
             }
@@ -193,7 +190,7 @@ fun BookSummaryScreen(
             isWriting || (problem == null && generator.isConfigured) -> Waiting(current) {
                 StateCard("Reading your ${BookLabels.thoughts(withWords)}…") {
                     PlaceholderLines()
-                    MetaText("Takes a few seconds. If you're offline, it's written as soon as you reconnect.")
+                    MetaText("Takes a few seconds.")
                 }
             }
 
@@ -201,17 +198,17 @@ fun BookSummaryScreen(
                 val (title, text, action) = when (problem) {
                     Outcome.Offline -> Triple(
                         "No internet right now",
-                        "Your summary is written as soon as you're back online. Your thoughts are saved on your phone.",
+                        "Your summary is written when you're back online.",
                         "Try now",
                     )
                     is Outcome.Failed -> Triple(
                         "Your summary wasn't written",
-                        "${problem.message} Your thoughts are safe and nothing was lost.".trim(),
+                        "${problem.message} Your thoughts are safe.".trim(),
                         "Try again",
                     )
                     else -> Triple(
                         "Summaries can't be written yet",
-                        "The AI service isn't set up in this build of the app. Your thoughts are safe.",
+                        "Summaries aren't set up in this build.",
                         null,
                     )
                 }
@@ -332,7 +329,7 @@ private fun SummaryPage(
             }
 
             SmallText(
-                "Written only from your own notes. The points are suggestions; the review is yours.",
+                "From your notes only.",
                 Modifier.padding(top = 12.dp, bottom = 24.dp),
             )
         }

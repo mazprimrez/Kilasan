@@ -134,8 +134,7 @@ fun BooksScreen(
             if (shelf.isEmpty()) {
                 StateCard("Your shelf is empty", Modifier.padding(horizontal = ScreenPadding).padding(top = 8.dp)) {
                     BodyText(
-                        "Add the book you're reading now. Searching by title or scanning the barcode " +
-                            "fills in the cover for you.",
+                        "Add the book you're reading.",
                     )
                     RoseButton("Add a book", onAdd)
                 }
@@ -165,7 +164,7 @@ fun BooksScreen(
                     if (words.isNotEmpty() && found.isEmpty()) {
                         item(key = "found-none") {
                             StateCard("No books match “$words”", Modifier.padding(horizontal = ScreenPadding).padding(top = 8.dp)) {
-                                BodyText("Check the spelling or search by the author. To look for a new book, add one.")
+                                BodyText("Try the author.")
                                 TextAction("Add a book", onAdd, Modifier.offset(x = (-12).dp))
                             }
                         }

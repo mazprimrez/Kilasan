@@ -48,7 +48,7 @@ object CycleWords {
         val end = window.endInclusive
         val span = if (start.month == end.month) "${start.dayOfMonth}–${day(end)}" else "${day(start)}–${day(end)}"
         val average = if (summary.averageIsEstimate) {
-            " Based on a 28-day cycle: an estimate, log more cycles."
+            " An estimate until you log more cycles."
         } else {
             " Your cycles average ${summary.averageLength} days."
         }
@@ -65,16 +65,16 @@ object CycleWords {
 
     /** Where the periods come from. */
     fun source(fromHealthConnect: Boolean): String = if (fromHealthConnect) {
-        "Your periods come from Health Connect, from your cycle app. Kilasan doesn't track your cycle; it looks at how your days felt across it."
+        "Periods from Health Connect."
     } else {
-        "Your periods are the days you marked in Kilasan. Kilasan doesn't track your cycle; it looks at how your days felt across it."
+        "Periods you marked in Kilasan."
     }
 
-    /** "From 3 August to 25 November: 4 complete cycles, 95 days with a mood. Counted on your phone." */
+    /** "3 August to 25 November: 4 complete cycles, 95 days with a mood." */
     fun coverage(a: CycleAnalysis): String {
-        val span = a.coverage ?: return "No complete cycle yet: the numbers start once your next period begins."
+        val span = a.coverage ?: return "No complete cycle yet."
         val cycles = if (a.completeCycles == 1) "1 complete cycle" else "${a.completeCycles} complete cycles"
-        return "From ${day(span.start)} to ${day(span.end)}: $cycles, ${days(a.moodDays)} with a mood. Counted on your phone."
+        return "${day(span.start)} to ${day(span.end)}: $cycles, ${days(a.moodDays)} with a mood."
     }
 
     private fun label(row: PhaseRow) = when (row) {
@@ -137,7 +137,7 @@ object CycleWords {
     }
 
     fun pixelsLabel(d: PhaseDays): String =
-        "Cycles in pixels · one row per cycle, one cell per day, colored by mood. Day ${d.ovulation}, estimated ovulation, is outlined."
+        "Cycles in pixels"
 
     /** The topics' heading: the phase with the most topic days, and its top topic. */
     fun topicsHeading(a: CycleAnalysis): String {
@@ -149,9 +149,7 @@ object CycleWords {
 
     /** "How it's estimated". */
     fun estimate(d: PhaseDays): String =
-        "Periods come from Health Connect, or the days you mark. Ovulation is estimated at 14 days before the next period, " +
-            "the fertile window is the 5 days before it plus that day, and the follicular phase runs from the end of your " +
-            "period through ovulation. Every number here is counted on days with a mood. (Your ovulation day is about day ${d.ovulation}.)"
+        "Ovulation is estimated 14 days before your next period (about day ${d.ovulation}); the fertile window is the 5 days before it."
 
     /** The Log period sheet's line: "Your period started Thursday 26 November. Last cycle was 29 days. Next one around 25 December." */
     fun logSummary(summary: CycleSummary, date: LocalDate): String {
@@ -163,7 +161,7 @@ object CycleWords {
     }
 
     const val NOT_A_TRACKER =
-        "Kilasan reflects on your days; it isn't a cycle tracker. $DISCLAIMER"
+        "Not a cycle tracker. $DISCLAIMER"
 
-    const val FOOTER = "Things that happen in the same phase don't prove one caused the other. A reflection, not therapy."
+    const val FOOTER = "Same phase doesn't mean one caused the other. A reflection, not therapy."
 }

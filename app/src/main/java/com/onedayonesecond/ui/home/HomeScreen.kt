@@ -231,22 +231,19 @@ private fun GalleryHint(
         SmallText(
             when {
                 state.galleryAccess == GalleryAccessLevel.NONE && showDeniedHint ->
-                    "Gallery access was not allowed. To find videos for missed days, allow " +
-                        "Photos and videos for Kilasan in your phone's Settings, under Apps."
+                    "Gallery access is off. Turn it on in your phone's Settings, under Apps."
 
                 days.isNotEmpty() ->
-                    "Dashed frames are missed days. ${days.size} of them " +
-                        "${if (days.size == 1) "has" else "have"} videos in your gallery, marked with a dot. " +
-                        "Tap one to add its second."
+                    "Dotted days have a video in your gallery. Tap one to add it."
 
                 state.galleryAccess == GalleryAccessLevel.NONE ->
-                    "Dashed frames are missed days. Find videos in your gallery to fill them."
+                    "Fill missed days from your gallery."
 
-                else -> "Dashed frames are missed days. Tap one to add a second from your gallery."
+                else -> "Tap a missed day to fill it from your gallery."
             },
         )
         if (state.galleryAccess == GalleryAccessLevel.PARTIAL) {
-            SmallText("Only the videos you shared with the app can be seen. Tap Find videos to share more.")
+            SmallText("Only videos you shared are shown.")
         }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             QuietButton(

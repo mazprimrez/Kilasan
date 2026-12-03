@@ -112,20 +112,19 @@ fun CycleScreen(
 private fun CycleOff(onTurnOn: () -> Unit) {
     Text("See how your cycle and mood line up", style = AppType.Headline, color = Palette.Ink, modifier = Modifier.semantics { heading() })
     BodyText(
-        "Kilasan doesn't track your cycle; it looks at how your days felt across it. Periods come from your cycle app through Health Connect, or from days you mark with the drop next to the mood.",
+        "How your days felt across your cycle. Periods come from Health Connect or the days you mark.",
         Modifier.padding(top = 8.dp),
         color = Palette.Muted,
     )
     SmallText(CycleWords.DISCLAIMER, Modifier.padding(top = 12.dp))
     RoseButton("Turn on", onTurnOn, Modifier.padding(top = 20.dp))
-    SmallText("Same as Settings → Health → Cycle in your recap. Turn it off there any time.", Modifier.padding(top = 12.dp))
-}
+    }
 
 @Composable
 private fun NoCycle(onLog: () -> Unit) {
     Text("No periods yet", style = AppType.Headline, color = Palette.Ink, modifier = Modifier.semantics { heading() })
     BodyText(
-        "Periods come from your cycle app through Health Connect. No cycle app? Mark period days with the drop next to the mood on any day.",
+        "Connect a cycle app through Health Connect, or mark days with the drop.",
         Modifier.padding(top = 8.dp),
         color = Palette.Muted,
     )
@@ -156,7 +155,7 @@ private fun Analysis(state: CycleUiState, a: CycleAnalysis, onLog: () -> Unit) {
     if (usual != null && a.phases.isNotEmpty()) {
         val section = PatternsWords.Section(
             CycleWords.moodHeading(a),
-            "Mood · your average mood in each phase, across ${if (a.completeCycles == 1) "1 cycle" else "${a.completeCycles} cycles"}.",
+            "Mood",
             sentence = CycleWords.moodSentence(a),
         )
         PatternSection(section, first = false) {
@@ -172,7 +171,7 @@ private fun Analysis(state: CycleUiState, a: CycleAnalysis, onLog: () -> Unit) {
             PatternSection(
                 PatternsWords.Section(
                     CycleWords.movingHeading(a),
-                    "Moving · days you moved and average active calories, per phase.",
+                    "Moving",
                     sentence = CycleWords.movingSentence(a),
                 ),
             ) { MovingTable(a) }
@@ -189,7 +188,7 @@ private fun Analysis(state: CycleUiState, a: CycleAnalysis, onLog: () -> Unit) {
 
     // Topics per phase.
     if (a.topics.values.any { it.isNotEmpty() }) {
-        PatternSection(PatternsWords.Section(CycleWords.topicsHeading(a), "Topics · what you wrote about most in each phase, in days.")) {
+        PatternSection(PatternsWords.Section(CycleWords.topicsHeading(a), "Topics")) {
             Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
                 PhaseRow.entries.forEach { row ->
                     val topics = a.topics[row].orEmpty()
@@ -213,7 +212,7 @@ private fun Analysis(state: CycleUiState, a: CycleAnalysis, onLog: () -> Unit) {
         BodyText(CycleWords.estimate(a.phaseDays))
         CycleWords.unusual(a.summary)?.let { BodyText(it, Modifier.padding(top = 8.dp)) }
         BodyText(CycleWords.NOT_A_TRACKER, Modifier.padding(top = 8.dp))
-        MetaText("No cycle app? Mark period days with the drop next to the mood on any day.", Modifier.padding(top = 12.dp))
+        MetaText("No cycle app? Mark days with the drop.", Modifier.padding(top = 12.dp))
         LinkRow("Log a period", onLog)
     }
     SmallText(CycleWords.FOOTER, Modifier.padding(top = 16.dp))

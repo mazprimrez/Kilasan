@@ -142,8 +142,7 @@ fun BookScreen(
                     item(key = "first") {
                         StateCard("No thoughts yet", Modifier.padding(horizontal = ScreenPadding).padding(top = 24.dp)) {
                             BodyText(
-                                "Stop at any page and write what stayed with you. Each thought is saved " +
-                                    "with its page number.",
+                                "Write what stayed with you, page by page.",
                             )
                             RoseButton("Log your first thought", onAddThought, icon = LineIcons.Write)
                         }
@@ -503,7 +502,7 @@ private fun EditBookDialog(book: Book, onSave: (BookDetails, Int) -> Unit, onDis
                 page,
                 { text -> page = text.filter(Char::isDigit).take(4) },
                 KeyboardType.Number,
-                supporting = "Logging a thought only moves this forward. Here you can move it back.",
+                supporting = "Move it back here if needed.",
             )
         }
     }

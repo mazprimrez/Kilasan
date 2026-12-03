@@ -64,15 +64,8 @@ class BodyPatternsTest {
         )
         val summary = BodyPatterns.of(dates, emptyMap(), moved, emptyMap(), emptyMap(), healthConnectSince = d(1))
         assertEquals("You moved on 4 of 16 days, most often strength training.", BodyWords.moved(summary))
-        assertEquals(
-            "On the 14th you did gym and walking: both activities count, and the day counts once in Days you moved.",
-            BodyWords.bothCount(summary),
-        )
-        assertEquals(
-            "From Health Connect and your writing together. A day counts once, however many activities it had.",
-            BodyWords.coverage(RecapPeriod.Month(java.time.YearMonth.of(2026, 11)), summary, null),
-        )
-        listOf(BodyWords.moved(summary), BodyWords.bothCount(summary)!!).forEach {
+        assertEquals(null, BodyWords.coverage(RecapPeriod.Month(java.time.YearMonth.of(2026, 11)), summary, null))
+        listOf(BodyWords.moved(summary)).forEach {
             assertTrue(it, !it.contains("Health Connect") && !it.contains("only in your writing"))
         }
     }

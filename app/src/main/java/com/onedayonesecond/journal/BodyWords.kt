@@ -43,7 +43,6 @@ object BodyWords {
         }
     }
 
-    private const val ONCE = "A day counts once, however many activities it had."
 
     /**
      * Where movement comes from, once per section, both sources together: "From Health
@@ -52,26 +51,20 @@ object BodyWords {
      * writing all year, plus Health Connect from June: 158 days with a mood since then. …"
      * A year adds the cycle's reach.
      */
-    fun coverage(period: RecapPeriod, body: BodySummary, cycleFrom: LocalDate?): String {
+    fun coverage(period: RecapPeriod, body: BodySummary, cycleFrom: LocalDate?): String? {
         val since = body.healthConnectSince
         val start = body.dates.firstOrNull() ?: period.start
         val main = when {
-            since == null -> "Movement comes from your writing. $ONCE"
-            since.isAfter(start) -> {
-                val name = if (period is RecapPeriod.Year) month(since) else "${since.dayOfMonth} ${month(since)}"
-                val withMood = body.dates.count { !it.isBefore(since) && body.moodDates.contains(it) }
-                "Movement from your writing all ${period.noun}, plus Health Connect from $name: " +
-                    "${days(withMood)} with a mood since then. $ONCE"
-            }
-            else -> "From Health Connect and your writing together. $ONCE"
+            since == null -> "From your writing."
+            since.isAfter(start) -> "Health Connect from ${if (period is RecapPeriod.Year) month(since) else "${since.dayOfMonth} ${month(since)}"}."
+            else -> null
         }
         val cycle = if (period is RecapPeriod.Year && cycleFrom != null && body.completeCycles > 0) {
-            " Cycle from ${cycleFrom.dayOfMonth} ${month(cycleFrom)}: ${body.completeCycles} complete " +
-                "${if (body.completeCycles == 1) "cycle" else "cycles"}."
+            "${body.completeCycles} complete ${if (body.completeCycles == 1) "cycle" else "cycles"}."
         } else {
-            ""
+            null
         }
-        return main + cycle
+        return listOfNotNull(main, cycle).joinToString(" ").ifEmpty { null }
     }
 
     /** "You moved on 9 of 16 days, most often strength training." */
@@ -82,18 +75,6 @@ object BodyWords {
         val tie = body.activities.getOrNull(1)?.days == top?.days
         val most = if (top != null && !tie && body.activities.size > 1) ", most often ${top.name.lowercase()}" else ""
         return "You moved on $total of ${days(body.dates.size)}$most."
-    }
-
-    /**
-     * Under "How you moved", when one day had two different activities: "On the 14th you
-     * did strength training and walking: both activities count, and the day counts once
-     * in Days you moved."
-     */
-    fun bothCount(body: BodySummary): String? {
-        val day = body.moved.values.sortedBy { it.date }.firstOrNull { d -> d.activities.distinctBy { it.kind }.size >= 2 } ?: return null
-        val names = day.activities.distinctBy { it.kind }.take(2).map { it.name.lowercase() }
-        return "On ${ordinalDay(day.date)} you did ${names[0]} and ${names[1]}: both activities count, " +
-            "and the day counts once in Days you moved."
     }
 
     /** "On your 5 most active days your mood sat above your usual; on your 4 quietest, below it." */
@@ -126,12 +107,11 @@ object BodyWords {
     }
 
     const val CYCLE_FOOTNOTE =
-        "Phases are estimated from your periods and counted on days with a mood. The fertile window sits inside the follicular days."
+        "Phases are estimates."
 
     /** The rule of every mood track: "The line is your usual mood, the average of all 14 days with a mood (neutral). …" */
     fun usualLine(usual: MoodAverage): String =
-        "The line is your usual mood, the average of all ${days(usual.days)} with a mood (${usual.mood.label.lowercase()}). " +
-            "Filled dot: above it; hollow: below."
+        "Line: your usual mood (${usual.mood.label.lowercase()})."
 
     /** For a year: "You moved most in October (10 days)." */
     fun busiestMonth(byMonth: List<Int>): String? {

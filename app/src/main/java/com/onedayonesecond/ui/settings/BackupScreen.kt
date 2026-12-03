@@ -124,8 +124,7 @@ fun BackupScreen(onBack: () -> Unit, backup: BackupViewModel) {
             }
 
             Text(
-                "Your seconds, entries, photos, voice notes and books go to a Kilasan folder in your own " +
-                    "Drive. Nobody else can see it. Nothing is sent until you tap Back up now.",
+                "Everything goes to a Kilasan folder in your Drive. Only you can see it.",
                 style = AppType.Meta,
                 color = Palette.Ink,
                 modifier = Modifier.padding(top = 20.dp),
@@ -145,9 +144,7 @@ fun BackupScreen(onBack: () -> Unit, backup: BackupViewModel) {
                     if (drive.total > 0) {
                         ProgressLine(drive.done.toFloat() / drive.total, Modifier.padding(top = 20.dp))
                         MetaText(
-                            "$verb ${drive.done} of ${drive.total}. It carries on if you leave this page. If the " +
-                                "connection drops it tries again by itself, and if it still fails you can tap " +
-                                "again: it picks up where it stopped.",
+                            "$verb ${drive.done} of ${drive.total}. It carries on if you leave.",
                             Modifier.padding(top = 8.dp),
                         )
                     } else {
@@ -185,7 +182,7 @@ fun BackupScreen(onBack: () -> Unit, backup: BackupViewModel) {
                     icon = LineIcons.Restore,
                 )
                 SmallText(
-                    "Restore only adds days and books missing from this phone. Nothing already here is overwritten.",
+                    "Restore only adds what's missing. Nothing is overwritten.",
                     Modifier.padding(top = 12.dp),
                 )
             }

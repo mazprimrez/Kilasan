@@ -62,9 +62,9 @@ internal fun YourBody(state: RecapUiState, letter: RecapLetter?, links: RecapLin
     val body = state.body ?: return
     val s = body.summary
     val heading = letter?.bodyFinding?.takeIf { it.isNotBlank() } ?: BodyWords.heading(s)
-    val section = PatternsWords.Section(heading, "Your body · how you moved, active calories and your cycle, next to your mood.")
+    val section = PatternsWords.Section(heading, "Your body")
     PatternSection(section) {
-        Text(BodyWords.coverage(state.period, s, body.cycleFrom), style = AppType.Meta, color = Palette.Muted)
+        BodyWords.coverage(state.period, s, body.cycleFrom)?.let { Text(it, style = AppType.Meta, color = Palette.Muted) }
         LongerBody(state.period, s, state.moods, letter)
         if (s.hasCycle) LinkRow("See your cycle and mood", links.cycle, Modifier.padding(top = 8.dp))
     }
@@ -125,19 +125,13 @@ private fun LongerBody(period: RecapPeriod, s: BodySummary, moods: Map<LocalDate
             }
             if (s.activities.isNotEmpty()) {
                 SubHeading("How you moved")
-                Text(
-                    "Days of each activity and your mood on them.",
-                    style = AppType.Meta,
-                    color = Palette.Muted,
-                    modifier = Modifier.padding(bottom = 12.dp),
-                )
                 RecapRowList(
                     activityRows(s.activities, moods, letter).asItems(),
                     usual,
                     Modifier.testTag("howYouMoved"),
                     labelWidth = ActivityLabelWidth,
                 )
-                RecapListNote(usual, ACTIVITY_RULE)
+                RecapListNote(usual)
             }
         } else {
             SubHeading("Days you moved")
@@ -145,12 +139,6 @@ private fun LongerBody(period: RecapPeriod, s: BodySummary, moods: Map<LocalDate
             MovedLegend()
             Sentence(BodyWords.moved(s))
             SubHeading("How you moved")
-            Text(
-                "Days of each activity and your mood on them.",
-                style = AppType.Meta,
-                color = Palette.Muted,
-                modifier = Modifier.padding(bottom = 12.dp),
-            )
             val moved = s.movedVsOther.getOrNull(0)
             val other = s.movedVsOther.getOrNull(1)
             val items = buildList {
@@ -162,8 +150,7 @@ private fun LongerBody(period: RecapPeriod, s: BodySummary, moods: Map<LocalDate
                 }
             }
             RecapRowList(items, usual, Modifier.testTag("howYouMoved"), labelWidth = ActivityLabelWidth)
-            RecapListNote(usual, ACTIVITY_RULE)
-            Sentence(BodyWords.bothCount(s))
+            RecapListNote(usual)
         }
     }
 

@@ -77,7 +77,7 @@ internal fun TaggingNote(state: RecapUiState) {
     val progress = state.tagging ?: return
     if (progress.done) return
     SmallText(
-        "Still tagging your entries: ${progress.tagged} of ${progress.total} done. Counts may grow.",
+        "Tagging entries: ${progress.tagged} of ${progress.total}.",
         Modifier.padding(top = 10.dp),
     )
 }
@@ -128,7 +128,7 @@ internal fun RecapEmpty(state: RecapUiState, p: Patterns?, links: RecapLinks) {
 @Composable
 internal fun RecapInProgress(state: RecapUiState, p: Patterns) {
     PatternSection(
-        PatternsWords.Section(PatternsLabels.inShort(state.period, p.span), "Summary · what happened, in order."),
+        PatternsWords.Section(PatternsLabels.inShort(state.period, p.span), ""),
         first = true,
     ) {
         if (state.soFar != null) BodyText(state.soFar) else BodyText(PatternsWords.SO_FAR_PENDING, color = Palette.Muted)
@@ -141,7 +141,6 @@ internal fun RecapInProgress(state: RecapUiState, p: Patterns) {
         color = Palette.Ink,
         modifier = Modifier.padding(top = 32.dp).semantics { heading() },
     )
-    BodyText(PatternsWords.arrivesLine(state.period), Modifier.padding(top = 8.dp), color = Palette.Muted)
 }
 
 @Composable
@@ -372,7 +371,7 @@ internal fun MonthTopics(
                 }
                 DayChipRow(topic.days, onOpenDay = links.day, modifier = Modifier.padding(top = 12.dp))
             }
-            RecapListNote(p.usualMood, TOPIC_RULE)
+            RecapListNote(p.usualMood)
             section.sentence?.let { Text(it, style = AppType.Meta, color = Palette.Ink, modifier = Modifier.padding(top = 12.dp)) }
         }
         suggestion?.let { SuggestionCard(it, onTrack = { onTrack(it) }, onNotNow = { onNotNow(it) }) }
@@ -397,7 +396,7 @@ internal fun YearMoodAndTopics(p: Patterns, letter: RecapLetter?) {
     if (p.topics.isEmpty()) return
     PatternSection(PatternsWords.moodAndTopics(p).copy(footnote = null)) {
         RecapRowList(topicRows(p, letter, withDetail = false).asItems(), p.usualMood)
-        RecapListNote(p.usualMood, TOPIC_RULE)
+        RecapListNote(p.usualMood)
     }
 }
 
@@ -433,7 +432,7 @@ internal fun People(state: RecapUiState, p: Patterns, letter: RecapLetter?, link
                 DayStrip(month, person.days.toSet(), p.writtenDays, state.today, person.name, ticks = true)
             }
         }
-        RecapListNote(p.usualMood, PERSON_RULE)
+        RecapListNote(p.usualMood)
         section.sentence?.let { Text(it, style = AppType.Meta, color = Palette.Ink, modifier = Modifier.padding(top = 12.dp)) }
         LinkRow("Turn off in Settings", links.settings, Modifier.padding(top = 4.dp), chevron = false)
     }

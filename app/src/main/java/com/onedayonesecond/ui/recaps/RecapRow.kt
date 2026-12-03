@@ -47,6 +47,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.onedayonesecond.journal.ActivityKind
+import com.onedayonesecond.journal.BodyWords
 import com.onedayonesecond.journal.DriverBullet
 import com.onedayonesecond.journal.MoodAverage
 import com.onedayonesecond.journal.MoodDrivers
@@ -236,17 +237,10 @@ private fun RecapRow(row: RecapRowData, usual: MoodAverage?, expanded: Boolean, 
  * list's own rule ("A topic counts once a day, however many entries mention it.").
  */
 @Composable
-internal fun RecapListNote(usual: MoodAverage?, rule: String, modifier: Modifier = Modifier) {
-    val line = usual?.let {
-        "The line is your usual mood, the average of all ${PatternsWords.days(it.days)} with a mood " +
-            "(${it.mood.label.lowercase()}). Filled dot: above it; hollow: below. The number is days. "
-    } ?: "The number is days. "
-    Text(line + rule, style = AppType.Small, color = Palette.Muted, modifier = modifier.padding(top = 8.dp))
+internal fun RecapListNote(usual: MoodAverage?, modifier: Modifier = Modifier) {
+    usual ?: return
+    Text(BodyWords.usualLine(usual), style = AppType.Small, color = Palette.Muted, modifier = modifier.padding(top = 8.dp))
 }
-
-internal const val TOPIC_RULE = "A topic counts once a day, however many entries mention it."
-internal const val PERSON_RULE = "A name counts once a day."
-internal const val ACTIVITY_RULE = "Mood shows once a row has 2 or more days with a mood."
 
 /**
  * "What your good days had" and "What your harder days had", at the end of the Mood
@@ -256,20 +250,14 @@ internal const val ACTIVITY_RULE = "Mood shows once a row has 2 or more days wit
 internal fun MoodDriversBlock(drivers: MoodDrivers?, modifier: Modifier = Modifier) {
     drivers ?: return
     Column(modifier.padding(top = 16.dp).testTag("moodDrivers")) {
-        DriverSide("What your good days had", drivers.goodDays, drivers.good, filled = true, emptyLine = "Not enough good days to compare yet.")
+        DriverSide("What your good days had", drivers.goodDays, drivers.good, filled = true, emptyLine = "Too few good days yet.")
         DriverSide(
             "What your harder days had",
             drivers.harderDays,
             drivers.harder,
             filled = false,
-            emptyLine = "Not enough harder days to compare yet.",
+            emptyLine = "Too few harder days yet.",
             modifier = Modifier.padding(top = 16.dp),
-        )
-        Text(
-            "From what you wrote on those days, and Health Connect.",
-            style = AppType.Small,
-            color = Palette.Muted,
-            modifier = Modifier.padding(top = 12.dp),
         )
     }
 }
@@ -317,7 +305,7 @@ private fun dot(filled: Boolean): Modifier =
         Modifier.drawBehind { drawCircle(Palette.Muted, size.minDimension / 2 - 0.75.dp.toPx(), style = Stroke(1.5.dp.toPx())) }
     }
 
-/** "Side projects came up on 5 days but isn't a topic yet. Track it from now on?" */
+/** "Side projects came up on 5 days. Track it?" */
 @Composable
 internal fun SuggestionCard(
     suggestion: TopicRules.Suggestion,
@@ -338,7 +326,7 @@ internal fun SuggestionCard(
                 pushStyle(SpanStyle(fontWeight = FontWeight.SemiBold))
                 append(suggestion.name)
                 pop()
-                append(" came up on ${PatternsWords.days(suggestion.days)} but isn't a topic yet. Track it from now on?")
+                append(" came up on ${PatternsWords.days(suggestion.days)}. Track it?")
             },
             style = AppType.Meta,
             color = Palette.Ink,

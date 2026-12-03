@@ -41,7 +41,7 @@ import java.util.Locale
 @Composable
 internal fun LetterSection(period: RecapPeriod, letter: RecapLetter, name: String) {
     if (letter.note.isNotEmpty()) {
-        PatternSection(PatternsWords.Section("A note for you", "Letter · written from your own entries.")) {
+        PatternSection(PatternsWords.Section("A note for you", "")) {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 if (name.isNotBlank()) BodyText("Dear ${name.trim()},")
                 // The page writes the greeting itself; one the model added anyway is dropped.

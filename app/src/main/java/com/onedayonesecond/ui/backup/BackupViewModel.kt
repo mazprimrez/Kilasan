@@ -208,7 +208,7 @@ class BackupViewModel(private val container: AppContainer) : ViewModel() {
 
     private fun describe(summary: DriveBackup.Summary): String {
         if (summary.nothingToDo) {
-            return "Nothing to back up yet. Record a second, write something or add a book first."
+            return "Nothing to back up yet."
         }
         return buildString {
             append("Done. Seconds: ${summary.uploaded} new")

@@ -117,7 +117,7 @@ fun AddSheet(
         try {
             takePhoto.launch(FileProvider.getUriForFile(context, "${context.packageName}.files", file))
         } catch (e: ActivityNotFoundException) {
-            container.messages.show("No camera app was found on this phone. Choose from your photos instead.")
+            container.messages.show("No camera app found. Choose a photo instead.")
         }
     }
 
@@ -128,8 +128,7 @@ fun AddSheet(
             openCamera()
         } else {
             container.messages.show(
-                "The camera isn't allowed for Kilasan. Allow it in your phone's Settings, under Apps, " +
-                    "or choose from your photos.",
+                "Camera is off for Kilasan. Turn it on in Settings, under Apps.",
             )
         }
     }
@@ -147,7 +146,7 @@ fun AddSheet(
                 title = "It's a notebook page",
                 checked = notebook,
                 onCheckedChange = { notebook = it },
-                subtitle = "Its handwriting is typed out for you. The photo is sent to the app's AI service to be read.",
+                subtitle = "Typed out by the AI service, which sees the photo.",
             )
             Column(
                 Modifier.padding(horizontal = ScreenPadding).padding(top = 8.dp),

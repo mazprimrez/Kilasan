@@ -212,11 +212,11 @@ November 2026", "1–31 October 2026", "January–29 November 2026"; a period un
 ends ", so far".
 
 **Finished**, in this fixed order:
-1. Title (from the letter, 28 sp), the counted line ("From 1 to 31 October: 10 days
-   with entries, 10 entries. Counted on your phone."), the quote, slanted on Blush
+1. Title (from the letter, 28 sp), the counted line ("10 days with entries,
+   10 entries"), the quote, slanted on Blush
    Tint: the period in my own voice, paraphrased or combined from my entries, with
    "You, on 12 October ›" (one day) or "You, this week" (several).
-2. "… in short", label "Summary · what happened, in order.": the letter's summary.
+2. "… in short", no label: the letter's summary.
 3. The counted sections:
    - **Week**: *Your week* (7 frames head 7 columns; Topics and People rows with a
      Rose dot on each day; then a *Your body* group: Moved (activity icons, stacked),
@@ -234,12 +234,11 @@ ends ", so far".
      months*, *Mood and topics* (RecapRows; the heat grid opens under each), *Your
      body*, *People* (RecapRows, sub-line "Every month" / "Since September" / "Most
      months"), *When*, *Places*, *Words*.
-4. The letter: "A note for you", label "Letter · written from your own entries.",
+4. The letter: "A note for you", no label,
    "Dear Eza," and one paragraph, then "Something to try next week / in November /
    in 2027" (1–2 bullets). If there is no letter, why (not enough days, offline,
    AI not set up) with its one action.
-5. One footer (12 sp Muted): "Counted on your phone from your entries and Health
-   Connect. Things that happen on the same day don't prove one caused the other. A
+5. One footer (12 sp Muted): "Same day doesn't mean one caused the other. A
    reflection, not therapy."
 
 *Since last week* lists ups first; when days moved went up too, Moving leads the same
@@ -247,9 +246,9 @@ list ("Moving, public speaking and work went up"), never "… and … and …".
 
 **In progress** (today inside the period): "November so far, in short" with the
 so-far summary (written once a day while I keep writing, stored in
-`so_far_summaries`; until then "Your summary so far is written once a day…"), the
+`so_far_summaries`; until then "Written once a day as you go."), the
 counted line, then "Your November recap arrives on 1 December" / "Your 2026 recap
-arrives on 1 January" / "… on Monday" with what it will bring, and the footer. No
+arrives on 1 January" / "… on Monday", and the footer. No
 counted sections until the period is finished.
 
 **Empty** (a period under way with nothing on 2 days yet): the week as seven small
@@ -778,3 +777,11 @@ data class BookSummary(
 7. Books: Books tab, Add a book (free APIs + barcode), Book page, Log a thought,
    book states.
 8. Book summary and review ideas (`/book-recap`).
+
+## Copy: say it once, short
+
+- Section labels are the name only ("Mood", "Topics", "Your body"); no "· what it means" tail.
+- No sentence that repeats the heading or the chart. Notes under a list are one line ("Line: your usual mood (okay)."), or none.
+- Coverage and source lines only when they change how to read the numbers ("Health Connect from August.").
+- Errors say what happened and the one way out, nothing more ("Camera is off. Turn it on in Settings, under Apps.").
+- Keep the honesty in one line: "Same day doesn't mean one caused the other. A reflection, not therapy." and the cycle disclaimer.
