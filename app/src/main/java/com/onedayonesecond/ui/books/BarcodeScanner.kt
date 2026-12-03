@@ -129,7 +129,7 @@ fun BarcodeScanner(onIsbn: (String) -> Unit, onClose: () -> Unit) {
                     cameras.unbindAll()
                     cameras.bindToLifecycle(lifecycleOwner, CameraSelector.DEFAULT_BACK_CAMERA, preview, analysis)
                 } catch (e: Exception) {
-                    problem = "The camera could not be started. Type the ISBN from the back cover instead."
+                    problem = "Camera didn't start. Type the ISBN instead."
                 }
             },
             ContextCompat.getMainExecutor(context),
@@ -175,10 +175,9 @@ fun BarcodeScanner(onIsbn: (String) -> Unit, onClose: () -> Unit) {
                 ) {
                     BodyText(
                         problem ?: if (asked) {
-                            "The camera isn't allowed for Kilasan. Allow it in your phone's Settings, under Apps, " +
-                                "or type the ISBN from the back cover instead."
+                            "Camera is off. Turn it on in Settings, or type the ISBN."
                         } else {
-                            "Kilasan needs the camera to read the barcode on the back cover."
+                            "The camera reads the barcode."
                         },
                     )
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {

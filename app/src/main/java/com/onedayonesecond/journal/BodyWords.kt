@@ -43,61 +43,38 @@ object BodyWords {
         }
     }
 
+
     /**
-     * Where the numbers come from: "Health Connect first; your writing fills in days and
-     * activities it missed.", or, when Health Connect was connected partway through,
-     * "Health Connect from June, when you connected it: 158 days with a mood. Before June,
-     * movement comes only from your writing." A year adds the cycle's reach.
+     * Where movement comes from, once per section, both sources together: "From Health
+     * Connect and your writing together. A day counts once, however many activities it
+     * had." When Health Connect was connected partway through: "Movement from your
+     * writing all year, plus Health Connect from June: 158 days with a mood since then. …"
+     * A year adds the cycle's reach.
      */
-    fun coverage(period: RecapPeriod, body: BodySummary, cycleFrom: LocalDate?): String {
+    fun coverage(period: RecapPeriod, body: BodySummary, cycleFrom: LocalDate?): String? {
         val since = body.healthConnectSince
         val start = body.dates.firstOrNull() ?: period.start
         val main = when {
-            since == null -> "Movement comes only from your writing: Health Connect isn't connected."
-            since.isAfter(start) -> {
-                val name = if (period is RecapPeriod.Year) month(since) else "${since.dayOfMonth} ${month(since)}"
-                val withMood = body.dates.count { !it.isBefore(since) && body.moodDates.contains(it) }
-                "Health Connect from $name, when you connected it: ${days(withMood)} with a mood. " +
-                    "Before $name, movement comes only from your writing."
-            }
-            else -> "Health Connect first; your writing fills in days and activities it missed."
+            since == null -> "From your writing."
+            since.isAfter(start) -> "Health Connect from ${if (period is RecapPeriod.Year) month(since) else "${since.dayOfMonth} ${month(since)}"}."
+            else -> null
         }
         val cycle = if (period is RecapPeriod.Year && cycleFrom != null && body.completeCycles > 0) {
-            " Cycle from ${cycleFrom.dayOfMonth} ${month(cycleFrom)}: ${body.completeCycles} complete " +
-                "${if (body.completeCycles == 1) "cycle" else "cycles"}."
+            "${body.completeCycles} complete ${if (body.completeCycles == 1) "cycle" else "cycles"}."
         } else {
-            ""
+            null
         }
-        return main + cycle
+        return listOfNotNull(main, cycle).joinToString(" ").ifEmpty { null }
     }
 
-    /** "You moved on 9 days: 8 from Health Connect and 1 only in your writing, the freediving session on the 8th." */
+    /** "You moved on 9 of 16 days, most often strength training." */
     fun moved(body: BodySummary): String {
         val total = body.movedDays
         if (total == 0) return "No days with movement yet."
-        val hc = body.fromHealthConnect
-        val writing = body.onlyInWriting
-        return when {
-            writing == 0 -> "You moved on ${days(total)}, all from Health Connect."
-            hc == 0 -> "You moved on ${days(total)}, all from your writing."
-            writing == 1 -> {
-                val day = body.moved.values.first { !it.fromHealthConnect }
-                "You moved on ${days(total)}: $hc from Health Connect and 1 only in your writing, " +
-                    "the ${day.main.name.lowercase()} session on ${ordinalDay(day.date)}."
-            }
-            else -> "You moved on ${days(total)}: $hc from Health Connect and $writing only in your writing."
-        }
-    }
-
-    /** Under "How you moved", when a day counts two different activities (rule 2). */
-    fun bothCount(body: BodySummary): String? {
-        val day = body.moved.values.firstOrNull { d ->
-            d.activities.any { it.source == MoveSource.HEALTH_CONNECT } && d.activities.any { it.source == MoveSource.WRITING }
-        } ?: return null
-        val hc = day.activities.first { it.source == MoveSource.HEALTH_CONNECT }
-        val written = day.activities.first { it.source == MoveSource.WRITING }
-        return "On ${ordinalDay(day.date)} Health Connect logged ${hc.name.lowercase()} and you wrote about " +
-            "${written.name.lowercase()}, so both count."
+        val top = body.activities.firstOrNull()
+        val tie = body.activities.getOrNull(1)?.days == top?.days
+        val most = if (top != null && !tie && body.activities.size > 1) ", most often ${top.name.lowercase()}" else ""
+        return "You moved on $total of ${days(body.dates.size)}$most."
     }
 
     /** "On your 5 most active days your mood sat above your usual; on your 4 quietest, below it." */
@@ -130,12 +107,11 @@ object BodyWords {
     }
 
     const val CYCLE_FOOTNOTE =
-        "Phases are estimated from your periods and counted on days with a mood. The fertile window sits inside the follicular days."
+        "Phases are estimates."
 
     /** The rule of every mood track: "The line is your usual mood, the average of all 14 days with a mood (neutral). …" */
     fun usualLine(usual: MoodAverage): String =
-        "The line is your usual mood, the average of all ${days(usual.days)} with a mood (${usual.mood.label.lowercase()}). " +
-            "Filled dot: above it; hollow: below."
+        "Line: your usual mood (${usual.mood.label.lowercase()})."
 
     /** For a year: "You moved most in October (10 days)." */
     fun busiestMonth(byMonth: List<Int>): String? {
@@ -145,6 +121,44 @@ object BodyWords {
         return "You moved most in ${PatternsWords.names(names)} (${days(top)}${if (names.size > 1) " each" else ""})."
     }
 
+    /**
+     * The week's cycle in the words of its cells: "Monday to Wednesday were the end of
+     * your follicular phase, in the fertile window, with estimated ovulation on
+     * Wednesday. Thursday to Sunday were luteal."
+     */
+    fun cycleLine(cycle: Map<LocalDate, CycleDayInfo>): String? {
+        val days = cycle.entries.sortedBy { it.key }
+        if (days.isEmpty()) return null
+        val runs = mutableListOf<MutableList<Map.Entry<LocalDate, CycleDayInfo>>>()
+        for (d in days) {
+            val last = runs.lastOrNull()
+            if (last != null && last.last().value.phase == d.value.phase && last.last().key.plusDays(1) == d.key) last += d else runs += mutableListOf(d)
+        }
+        fun wd(date: LocalDate) = date.dayOfWeek.getDisplayName(TextStyle.FULL, Locale.getDefault())
+        fun span(run: List<Map.Entry<LocalDate, CycleDayInfo>>) =
+            if (run.size == 1) wd(run.first().key) else "${wd(run.first().key)} to ${wd(run.last().key)}"
+        return runs.joinToString(" ") { run ->
+            val phase = run.first().value.phase
+            val plural = run.size > 1
+            val verb = if (plural) "were" else "was"
+            when (phase) {
+                CyclePhase.PERIOD -> "${span(run)} $verb period days."
+                CyclePhase.LUTEAL -> "${span(run)} $verb luteal."
+                CyclePhase.FOLLICULAR -> {
+                    val fertile = run.any { it.value.fertile || it.value.ovulation }
+                    val ovulation = run.firstOrNull { it.value.ovulation }?.key
+                    val end = if (runs.indexOf(run) < runs.lastIndex) "the end of your follicular phase" else "follicular"
+                    buildString {
+                        append(span(run)).append(" $verb ").append(end)
+                        if (fertile) append(", in the fertile window")
+                        if (ovulation != null) append(", with estimated ovulation on ${wd(ovulation)}")
+                        append(".")
+                    }
+                }
+            }
+        }
+    }
+
     /** The week's two sentences when the letter has none of its own. */
     fun weekLines(body: BodySummary): List<String> {
         val lines = mutableListOf<String>()
@@ -152,11 +166,7 @@ object BodyWords {
             val withMood = body.moved.keys.count { it in body.moodDates }
             lines += "You moved on ${days(body.movedDays)}, $withMood of them with a mood."
         }
-        val cycleDays = body.cycle.entries.sortedBy { it.key }
-        if (cycleDays.isNotEmpty()) {
-            val phases = cycleDays.groupBy { it.value.phase }.keys.map { it.name.lowercase() }
-            lines += "This week sat in your ${PatternsWords.names(phases)} ${if (phases.size == 1) "phase" else "phases"}."
-        }
+        cycleLine(body.cycle)?.let { lines += it }
         return lines
     }
 }

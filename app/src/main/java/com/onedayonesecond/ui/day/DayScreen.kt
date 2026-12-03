@@ -929,7 +929,7 @@ fun TypingOutNote(
             }
             processing == ProcessingState.WAITING_FOR_NETWORK -> InlineAlert(
                 title = "No internet right now",
-                body = "The $thing is saved on your phone. Its text appears when you're back online.",
+                body = "Saved. Text appears when you're online.",
                 actionLabel = "Try now",
                 onAction = onRetry,
             )
@@ -942,7 +942,7 @@ fun TypingOutNote(
             )
             else -> InlineAlert(
                 title = "Typing out isn't set up yet",
-                body = "This build of the app can't type things out. The $thing is saved on your phone.",
+                body = "Saved. This build can't type it out.",
                 icon = LineIcons.Warning,
             )
         }

@@ -23,8 +23,10 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         HealthDay::class,
         Workout::class,
         SoFarSummary::class,
+        TrackedTopic::class,
+        TopicSuggestion::class,
     ],
-    version = 8,
+    version = 9,
     exportSchema = true,
 )
 @TypeConverters(Converters::class)
@@ -43,6 +45,8 @@ abstract class AppDatabase : RoomDatabase() {
     abstract fun bodyDao(): BodyDao
 
     abstract fun soFarDao(): SoFarDao
+
+    abstract fun topicDao(): TopicDao
 
     companion object {
         /**
@@ -143,8 +147,16 @@ abstract class AppDatabase : RoomDatabase() {
             }
         }
 
+        /** Tracked topics, topic suggestions, and a quote on tags (for themes). New tables and one new column. */
+        val MIGRATION_8_9 = object : Migration(8, 9) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                JournalSchema.MIGRATION_8_9_SQL.forEach(db::execSQL)
+            }
+        }
+
         val ALL_MIGRATIONS = arrayOf(
             MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8,
+            MIGRATION_8_9,
         )
 
         fun build(context: Context): AppDatabase =

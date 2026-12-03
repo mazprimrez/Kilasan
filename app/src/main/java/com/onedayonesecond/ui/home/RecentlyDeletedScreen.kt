@@ -85,8 +85,7 @@ fun RecentlyDeletedScreen(onBack: () -> Unit) {
         LazyColumn(Modifier.fillMaxSize()) {
             item {
                 MetaText(
-                    "Deleted and replaced seconds stay here for ${DeletedClip.KEEP_DAYS} days. " +
-                        "After that they are removed for good.",
+                    "Kept for ${DeletedClip.KEEP_DAYS} days.",
                     Modifier.padding(horizontal = ScreenPadding).padding(top = 4.dp, bottom = 16.dp),
                 )
             }
@@ -94,7 +93,7 @@ fun RecentlyDeletedScreen(onBack: () -> Unit) {
             if (rows != null && rows.isEmpty()) {
                 item {
                     StateCard("Nothing here", Modifier.padding(horizontal = ScreenPadding)) {
-                        BodyText("A second you delete or replace waits here, in case you want it back.")
+                        BodyText("Deleted seconds wait here.")
                     }
                 }
             }

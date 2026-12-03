@@ -23,6 +23,7 @@ import com.onedayonesecond.data.JournalPrefs
 import com.onedayonesecond.data.JournalRepository
 import com.onedayonesecond.data.PendingBookRemovals
 import com.onedayonesecond.data.PendingDriveRemovals
+import com.onedayonesecond.data.TopicRepository
 import com.onedayonesecond.health.HealthConnectSource
 import com.onedayonesecond.health.HealthSync
 import com.onedayonesecond.journal.EntryProcessor
@@ -53,7 +54,7 @@ import com.onedayonesecond.media.VideoTrimmer
 @UnstableApi
 class AppContainer(context: Context) {
 
-    private val appContext = context.applicationContext
+    val appContext: Context = context.applicationContext
     private val database by lazy { AppDatabase.build(appContext) }
 
     /**
@@ -76,7 +77,8 @@ class AppContainer(context: Context) {
     val ai: JournalAi by lazy { BackendJournalAi(BuildConfig.JOURNAL_BACKEND_URL, backendAuth) }
     val entryProcessor by lazy { EntryProcessor(journal, ai) }
     val journalActions by lazy { JournalActions(appContext, journal, places, entryProcessor, appScope) }
-    val entryTagger by lazy { EntryTagger(journal, ai) }
+    val topics by lazy { TopicRepository(database.topicDao(), journal) }
+    val entryTagger by lazy { EntryTagger(journal, ai, topics) }
     val body by lazy { BodyRepository(database.bodyDao(), { block -> database.withTransaction { block() } }) }
     val healthConnect by lazy { HealthConnectSource(appContext) }
     val healthSync by lazy { HealthSync(healthConnect, body, journalPrefs) }

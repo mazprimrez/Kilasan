@@ -43,6 +43,13 @@ abstract class TagDao {
     )
     abstract suspend fun vocabulary(): List<KindValue>
 
+    /**
+     * Gives an entry's tags another fingerprint. With [com.onedayonesecond.journal.TagHash.stale]
+     * they keep counting but the entry is tagged again (after a topic is added).
+     */
+    @Query("UPDATE entry_tags SET sourceHash = :sourceHash WHERE entryId = :entryId")
+    abstract suspend fun setSourceHash(entryId: Long, sourceHash: String)
+
     @Insert
     protected abstract suspend fun insertAll(tags: List<EntryTag>)
 

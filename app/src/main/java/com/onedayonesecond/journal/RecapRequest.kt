@@ -48,9 +48,11 @@ object RecapRequest {
         body: BodySummary? = null,
         cycleInLetters: Boolean = false,
         zone: ZoneId = ZoneId.systemDefault(),
+        rows: RecapRowDays? = null,
+        moods: Map<LocalDate, com.onedayonesecond.data.Mood> = emptyMap(),
     ): JSONObject {
         val limit = maxEntryChars(period)
-        return JSONObject()
+        val request = JSONObject()
             .put("schemaVersion", SCHEMA_VERSION)
             .put("period", period.noun)
             .put("key", period.key)
@@ -89,6 +91,17 @@ object RecapRequest {
             .put("body", body?.let { body(it, cycleInLetters) }?.takeIf { it.length() > 1 } ?: JSONObject.NULL)
             .put("stats", stats(PeriodStats.of(days)))
             .put("previousStats", previous?.let(::stats) ?: JSONObject.NULL)
+        // The rows the recap shows, so the model writes a summary for each, and the good and harder days.
+        if (rows != null && !rows.isEmpty) request.put("rows", rows.toJson())
+        if (moods.isNotEmpty()) {
+            request.put(
+                "moodDays",
+                JSONObject()
+                    .put("good", JSONArray(RecapExtrasRules.goodDays(moods).map { it.toString() }))
+                    .put("harder", JSONArray(RecapExtrasRules.harderDays(moods).map { it.toString() })),
+            )
+        }
+        return request
     }
 
     private val TIME: DateTimeFormatter = DateTimeFormatter.ofPattern("HH:mm", Locale.ROOT)
@@ -137,7 +150,7 @@ object RecapRequest {
                 "activities",
                 JSONArray(
                     body.activities.map {
-                        JSONObject().put("activity", it.name).put("days", it.days).put("source", it.source.name.lowercase())
+                        JSONObject().put("activity", it.name).put("days", it.days)
                     },
                 ),
             )

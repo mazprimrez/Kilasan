@@ -108,8 +108,7 @@ fun ReelTextScreen(onBack: () -> Unit, compile: CompileViewModel) {
                     }
                 }
                 MetaText(
-                    "This is how text lands on every second when you make your reel. The size follows " +
-                        "the video, so it reads the same on any phone.",
+                    "How text sits on each second of your reel.",
                     Modifier.weight(1f),
                 )
             }
@@ -159,10 +158,6 @@ fun ReelTextScreen(onBack: () -> Unit, compile: CompileViewModel) {
                         )
                     }
                 }
-                SmallText(
-                    "Fonts that come with your phone; they can look a little different on other brands.",
-                    Modifier.padding(top = 8.dp),
-                )
             }
 
             Group("Position") {
@@ -182,8 +177,7 @@ fun ReelTextScreen(onBack: () -> Unit, compile: CompileViewModel) {
             Column {
                 Hairline()
                 HeadingText("Reel length to start with", Modifier.padding(top = 24.dp))
-                MetaText("What “Make my reel” uses unless you change it on the Reel tab.", Modifier.padding(top = 4.dp))
-                Segmented(
+                                Segmented(
                     options = RangeOption.entries.map { it.label },
                     selected = reel.startRange.ordinal,
                     onSelect = { if (open) compile.setStartRange(RangeOption.entries[it]) },

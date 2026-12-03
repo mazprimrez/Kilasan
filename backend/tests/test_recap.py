@@ -16,6 +16,9 @@ WEEK_RESULT = {
     **WEEK_ANSWER,
     "quote": {**WEEK_ANSWER["quote"], "days": [WEEK_ANSWER["quote"]["date"]]},
     "body": {"finding": "", "lines": []},
+    # Without `rows` and `moodDays` there is nothing to summarise per row or per side.
+    "itemSummaries": [],
+    "moodDrivers": {"good": [], "harder": []},
 }
 
 
@@ -153,7 +156,7 @@ def test_the_reply_holds_only_what_the_letter_shows(client, fake, owner):
 
     body = post(client, owner, sample("week")).json()
 
-    assert set(body) == {"schemaVersion", "title", "quote", "summary", "note", "tries", "body"}
+    assert set(body) == {"schemaVersion", "title", "quote", "summary", "note", "tries", "body", "itemSummaries", "moodDrivers"}
     assert set(body["body"]) == {"finding", "lines"}
 
 
@@ -162,7 +165,9 @@ def test_the_old_chapters_are_gone_from_the_schema_and_the_prompt():
     for old in ("howYouFelt", "threads", "dayByDay", "wins", "stillOpen", "question", "previousThreads"):
         assert old not in recap.SCHEMA["properties"]
         assert f"`{old}`" not in prompt
-    assert set(recap.SCHEMA["required"]) == {"title", "quote", "summary", "note", "tries", "body"}
+    assert set(recap.SCHEMA["required"]) == {
+        "title", "quote", "summary", "note", "tries", "body", "itemSummaries", "moodDrivers"
+    }
 
 
 def test_tries_are_tidied_and_cut_to_two(client, fake, owner):
@@ -544,3 +549,190 @@ def test_the_prompt_keeps_the_body_chapter_to_patterns_not_causes():
     assert "sleep" not in prompt.lower()
     assert 'never "you missed"' in prompt
     assert "body" in recap.SCHEMA["required"]
+
+
+# Row summaries and mood drivers
+
+
+ROWS = {
+    "topics": [{"name": "Work", "days": ["2026-11-09", "2026-11-11", "2026-11-13"]}],
+    "activities": [{"name": "Running", "days": ["2026-11-14"]}],
+    "people": [{"name": "Ibu", "days": ["2026-11-13", "2026-11-14"]}],
+}
+MOOD_DAYS = {"good": ["2026-11-13", "2026-11-14"], "harder": ["2026-11-09", "2026-11-11"]}
+
+
+def week_with_rows(**changes) -> dict:
+    """The week sample with the rows the phone shows, its good and harder days, and a
+    workout on the 13th (so both good days are days they moved)."""
+    request = {**sample("week"), "rows": ROWS, "moodDays": MOOD_DAYS, **changes}
+    for day in request["days"]:
+        if day["date"] == "2026-11-13":
+            day["workouts"] = [{"activity": "Walking", "minutes": None, "source": "writing"}]
+    return request
+
+
+WORK = {"kind": "topic", "name": "Work", "text": "The deck deadline moved up on Monday and you sent it Wednesday night."}
+IBU = {"kind": "person", "name": "Ibu", "text": "Dinner in Kemang on Friday, where she told you about the garden."}
+RUNNING = {"kind": "activity", "name": "Running", "text": "A morning run at GBK on Saturday, then coffee."}
+MOVED = {"text": "you moved on both of them", "kind": "moved", "name": "", "count": 2}
+WITH_IBU = {"text": "both came with time with Ibu", "kind": "person", "name": "Ibu", "count": 2}
+AT_WORK = {"text": "both had work deadlines in them", "kind": "topic", "name": "Work", "count": 2}
+
+
+def answer_with_rows(summaries=(), good=(), harder=()) -> dict:
+    return {**WEEK_ANSWER, "itemSummaries": list(summaries), "moodDrivers": {"good": list(good), "harder": list(harder)}}
+
+
+def test_rows_and_mood_days_reach_the_model(client, fake, owner):
+    fake.answer = WEEK_ANSWER
+
+    post(client, owner, week_with_rows())
+
+    sent = json.loads(fake.calls[0].parts[0].text)
+    assert sent["rows"] == ROWS
+    assert sent["moodDays"] == MOOD_DAYS
+
+
+def test_row_summaries_and_drivers_that_keep_the_rules_come_back(client, fake, owner):
+    fake.answer = answer_with_rows([WORK, {**IBU, "text": "  Dinner in Kemang   on Friday. "}, RUNNING], [MOVED, WITH_IBU], [AT_WORK])
+
+    body = post(client, owner, week_with_rows()).json()
+
+    assert body["itemSummaries"] == [WORK, {**IBU, "text": "Dinner in Kemang on Friday."}, RUNNING]
+    assert body["moodDrivers"] == {"good": [MOVED, WITH_IBU], "harder": [AT_WORK]}
+    assert len(fake.calls) == 1
+
+
+def test_a_summary_for_a_row_that_was_not_sent_is_dropped(client, fake, owner):
+    fake.answer = answer_with_rows([
+        {"kind": "topic", "name": "Kerjaan", "text": "Not a row."},
+        {"kind": "topic", "name": "work", "text": "Not the row's exact name."},
+        {"kind": "person", "name": "Work", "text": "The wrong kind."},
+        {"kind": "place", "name": "Kemang", "text": "Not a kind."},
+        WORK,
+        {**WORK, "text": "A second one for the same row."},
+        {"kind": "person", "name": "Ibu", "text": "x" * 201},
+        {"kind": "activity", "name": "Running", "text": "Health Connect logged a run on Saturday."},
+        {"kind": "activity", "name": "Running", "text": "  "},
+    ])
+
+    assert post(client, owner, week_with_rows()).json()["itemSummaries"] == [WORK]
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "the gym lifted your mood",
+        "Work deadlines CAUSED them",
+        "they came because you moved",
+        "moving made you lighter",
+        "a run boosted both",
+        "running led to them",
+        "thanks to Ibu",
+        "time with Ibu helped",
+        "a boost from moving",
+        "what could cause them: moving",
+    ],
+)
+def test_a_driver_that_says_why_is_dropped(client, fake, owner, text):
+    fake.answer = answer_with_rows(good=[{**MOVED, "text": text}, WITH_IBU])
+
+    assert post(client, owner, week_with_rows()).json()["moodDrivers"]["good"] == [WITH_IBU]
+
+
+def test_causal_words_are_matched_as_whole_words():
+    assert recap.CAUSAL.search("came with a helpful talk") is None
+    assert recap.CAUSAL.search("came after a causeway walk") is None
+    assert recap.CAUSAL.search("Lifted") is not None
+
+
+def test_drivers_that_are_not_rows_or_have_the_wrong_count_are_dropped(client, fake, owner):
+    fake.answer = answer_with_rows(good=[
+        {"text": "both had Mama", "kind": "person", "name": "Mama", "count": 2},  # not a row
+        {"text": "both had work", "kind": "topic", "name": "Work", "count": 2},  # really on 1 of them
+        {"text": "one had work", "kind": "topic", "name": "Work", "count": 1},  # too few
+        {"text": "you moved", "kind": "moved", "name": "Running", "count": 2},  # moved has no name
+        {"text": "luteal days", "kind": "phase", "name": "luteal", "count": 2},  # no phases sent
+        {"text": "both had Ibu", "kind": "person", "name": "Ibu", "count": "2"},
+        MOVED,
+    ])
+
+    assert post(client, owner, week_with_rows()).json()["moodDrivers"]["good"] == [MOVED]
+
+
+def test_a_driver_needs_half_of_that_sides_days():
+    request = {"period": "month", "days": []}
+    days = [f"2026-11-{d:02d}" for d in range(1, 8)]
+    rows = recap.tidy_rows({"topics": [{"name": "Work", "days": days[:4]}], "people": [{"name": "Ibu", "days": days[:3]}]})
+    raw = {"moodDrivers": {"good": [
+        {"text": "had work", "kind": "topic", "name": "Work", "count": 4},
+        {"text": "had Ibu", "kind": "person", "name": "Ibu", "count": 3},
+    ], "harder": []}}
+
+    drivers = recap.mood_drivers(raw, request, rows, {"good": days, "harder": []})
+
+    # 7 good days: at least 4 (half, rounded up).
+    assert [d["name"] for d in drivers["good"]] == ["Work"]
+
+
+def test_a_side_with_fewer_than_two_days_is_always_empty(client, fake, owner):
+    fake.answer = answer_with_rows(good=[MOVED, WITH_IBU], harder=[{**AT_WORK, "count": 1}])
+
+    body = post(client, owner, week_with_rows(moodDays={"good": MOOD_DAYS["good"], "harder": ["2026-11-09"]})).json()
+
+    assert body["moodDrivers"] == {"good": [MOVED, WITH_IBU], "harder": []}
+
+
+def test_at_most_three_drivers_a_side_and_no_repeats(client, fake, owner):
+    request = week_with_rows()
+    request["days"] = [{**day, "phase": "LUTEAL", "cycleDay": 20} for day in request["days"]]
+    luteal = {"text": "both were luteal days", "kind": "phase", "name": "luteal", "count": 2}
+    fake.answer = answer_with_rows(good=[MOVED, {**MOVED, "text": "again"}, WITH_IBU, luteal, {**WITH_IBU, "text": "x"}])
+
+    good = post(client, owner, request).json()["moodDrivers"]["good"]
+
+    # With phases sent, a phase bullet is fine.
+    assert good == [MOVED, WITH_IBU, luteal]
+
+
+@pytest.mark.parametrize("missing", ["rows", "moodDays", "both"])
+def test_without_rows_or_mood_days_both_come_back_empty(client, fake, owner, missing):
+    request = week_with_rows()
+    for key in (["rows", "moodDays"] if missing == "both" else [missing]):
+        del request[key]
+    fake.answer = answer_with_rows([WORK], [MOVED, WITH_IBU], [AT_WORK])
+
+    body = post(client, owner, request).json()
+
+    assert body["moodDrivers"] == {"good": [], "harder": []}
+    assert body["itemSummaries"] == ([WORK] if missing == "moodDays" else [])
+
+
+@pytest.mark.parametrize(
+    "written",
+    [
+        {"itemSummaries": "nope", "moodDrivers": "nope"},
+        {"itemSummaries": [None, 3, {"kind": "topic"}], "moodDrivers": {"good": [None, {"count": 2}], "harder": "x"}},
+        {},
+    ],
+)
+def test_broken_summaries_or_drivers_never_cost_a_retry_or_the_recap(client, fake, owner, written):
+    fake.answer = {**{k: v for k, v in WEEK_ANSWER.items()}, **written}
+
+    response = post(client, owner, week_with_rows())
+
+    assert response.status_code == 200
+    assert response.json()["itemSummaries"] == []
+    assert response.json()["moodDrivers"] == {"good": [], "harder": []}
+    assert len(fake.calls) == 1
+
+
+def test_the_prompt_asks_for_row_summaries_and_drivers_without_causes():
+    prompt = recap.PROMPT_PATH.read_text(encoding="utf-8")
+    assert "`itemSummaries`" in prompt and "`moodDrivers`" in prompt
+    assert "Never mention Health Connect" in prompt
+    for word in ("because", "made you", "lifted", "boosted", "led to", "thanks to", "helped"):
+        assert f'"{word}"' in prompt
+    assert "at least half" in prompt
+    assert "fewer than 2 days in `moodDays`" in prompt

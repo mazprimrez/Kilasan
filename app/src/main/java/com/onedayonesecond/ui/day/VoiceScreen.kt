@@ -139,7 +139,7 @@ fun VoiceScreen(date: LocalDate, onDone: () -> Unit, onBack: () -> Unit) {
 
     val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         micAllowed = granted
-        if (!granted) problem = "The microphone isn't allowed for Kilasan. Allow it in your phone's Settings, under Apps."
+        if (!granted) problem = "Microphone is off. Turn it on in Settings, under Apps."
     }
     LaunchedEffect(Unit) { if (!micAllowed) permission.launch(Manifest.permission.RECORD_AUDIO) }
 
@@ -150,7 +150,7 @@ fun VoiceScreen(date: LocalDate, onDone: () -> Unit, onBack: () -> Unit) {
             elapsedMs = 0
             recording = true
         } catch (e: Exception) {
-            problem = "The microphone could not be started. Another app may be using it."
+            problem = "Couldn't start the mic. Is another app using it?"
         }
     }
 
@@ -159,7 +159,7 @@ fun VoiceScreen(date: LocalDate, onDone: () -> Unit, onBack: () -> Unit) {
         val file = recorder.finish()
         if (file == null || elapsedMs < MIN_VOICE_MS) {
             file?.delete()
-            problem = "That was too short to keep. Try again and speak for a second or more."
+            problem = "Too short. Try again."
             return
         }
         saving = true

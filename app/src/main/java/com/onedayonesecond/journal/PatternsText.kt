@@ -105,9 +105,7 @@ object PatternsWords {
 
     /** The one footer at the end of a recap. */
     fun footer(period: RecapPeriod): String {
-        val main = "Counted on your phone from your entries and Health Connect. Things that happen on the same day " +
-            "don't prove one caused the other. A reflection, not therapy."
-        return if (period is RecapPeriod.Week) "$main A week is short: these are single days, not habits." else main
+        return "Same day doesn't mean one caused the other. A reflection, not therapy."
     }
 
     fun mood(mood: Mood): String = mood.label.lowercase()
@@ -146,9 +144,8 @@ object PatternsWords {
         return first + second
     }
 
-    /** "From 16 to 22 November: 6 days with entries, 14 entries. Counted on your phone." */
-    fun counted(p: Patterns): String =
-        "${PatternsLabels.from(p.span)}: ${days(p.daysWithEntries)} with entries, ${entries(p.entryCount)}. Counted on your phone."
+    /** "6 days with entries, 14 entries" (the span is in the header above). */
+    fun counted(p: Patterns): String = "${days(p.daysWithEntries)} with entries, ${entries(p.entryCount)}"
 
     private fun monthName(period: RecapPeriod) = PatternsLabels.monthName(period.start.monthValue)
 
@@ -166,18 +163,8 @@ object PatternsWords {
         return "${recapName(period)} arrives on $on"
     }
 
-    /** The line under [arrives]. */
-    fun arrivesLine(period: RecapPeriod): String {
-        val brings = when (period) {
-            is RecapPeriod.Week -> "It brings your letter, your week day by day, your body and when you wrote."
-            is RecapPeriod.Month -> "It brings your letter, mood, topics, your body, people and places for the whole month."
-            is RecapPeriod.Year -> "It brings your letter, mood, topics, your body, people and places for the whole year."
-        }
-        return "$brings Until then, this summary updates as you write."
-    }
-
     /** While "… so far, in short" has not been written yet. */
-    const val SO_FAR_PENDING = "Your summary so far is written once a day while you keep writing. It shows here once it's ready."
+    const val SO_FAR_PENDING = "Written once a day as you go."
 
     /** The empty state's heading: "Your December recap starts after a few days". */
     fun emptyHeading(period: RecapPeriod): String = "${recapName(period)} starts after a few days"
@@ -226,7 +213,10 @@ object PatternsWords {
             }
             else -> parts.mapIndexed { i, (tag, run) -> "${if (i == 0) tag.name else inline(tag.name)} $run" }.joinToString(", ")
         }
-        return Section(heading, "Your week · a dot means it came up that day. Tap a day to open it.")
+        return Section(
+            heading,
+            "Your week",
+        )
     }
 
     /** The week's mood: where it was lowest and highest. Null with fewer than 2 days with a mood. */
@@ -238,13 +228,13 @@ object PatternsWords {
         val label: String
         if (low.value == high.value) {
             heading = "Your mood stayed ${mood(low.value)} all week"
-            label = "Mood · ${mood(low.value)} on every day with a mood."
+            label = "Mood"
         } else if (low.key.isBefore(high.key)) {
             heading = "Your mood climbed from ${weekday(low.key)} to ${weekday(high.key)}"
-            label = "Mood · from ${mood(low.value)} on ${weekday(low.key)} to ${mood(high.value)} on ${weekday(high.key)}."
+            label = "Mood"
         } else {
             heading = "Your mood dipped from ${weekday(high.key)} to ${weekday(low.key)}"
-            label = "Mood · from ${mood(high.value)} on ${weekday(high.key)} to ${mood(low.value)} on ${weekday(low.key)}."
+            label = "Mood"
         }
         return Section(heading, label)
     }
@@ -258,7 +248,75 @@ object PatternsWords {
         }
         val first = p.topics.firstOrNull()
         val sentence = first?.let { compare(it.name, it.count, it.previousDays, than(p)) }
-        return Section(heading, "Topics · days each topic came up. Tap one to see its weekdays.", sentence)
+        return Section(heading, "Topics", sentence)
+    }
+
+    /**
+     * Topics and their mood in one section: the finding across both counts and mood
+     * ("Work came up most; reading days felt lightest").
+     */
+    fun topicsWithMood(p: Patterns): Section {
+        val top = PatternsCalculator.tiedTop(p.topics) { it.count }
+        val above = p.moodAndTopics.firstOrNull { it.versusUsual == Versus.ABOVE }
+        val below = p.moodAndTopics.lastOrNull { it.versusUsual == Versus.BELOW }
+        val most = when (top.size) {
+            0 -> null
+            1 -> "${top[0].name} came up most"
+            else -> "${names(top.take(3).map { it.name })} came up most"
+        }
+        val mood = when {
+            above != null -> "${inline(above.name)} days felt lightest"
+            below != null -> "${inline(below.name)} days felt heaviest"
+            else -> null
+        }
+        val heading = when {
+            most != null && mood != null -> "$most; $mood"
+            most != null -> most
+            else -> "No topic came up twice yet"
+        }
+        return Section(
+            heading,
+            "Topics",
+        )
+    }
+
+    /** A row's change against the same span before: "↑ +3 vs 1–16 Oct", "↓ −1 vs 1–16 Oct", "Same as 1–16 Oct", "Not in 1–16 Oct". */
+    fun versusSub(now: Int, before: Int, than: String): String = when {
+        before == 0 -> "Not in $than"
+        now > before -> "↑ +${now - before} vs $than"
+        now < before -> "↓ −${before - now} vs $than"
+        else -> "Same as $than"
+    }
+
+    /** When a person comes up in a month: "Sundays", "Weekdays", "Weekends", "Mostly Mondays", "Any day". */
+    fun whenTheyComeUp(days: List<LocalDate>): String {
+        if (days.isEmpty()) return ""
+        val weekdays = days.map { it.dayOfWeek }
+        val counts = weekdays.groupingBy { it }.eachCount()
+        val plural = { d: DayOfWeek -> PatternsLabels.weekday(d) + "s" }
+        return when {
+            counts.size == 1 -> plural(weekdays.first())
+            weekdays.all { it.value <= 5 } -> "Weekdays"
+            weekdays.all { it.value >= 6 } -> "Weekends"
+            else -> {
+                val top = counts.maxBy { it.value }
+                if (top.value * 2 >= days.size && counts.values.count { it == top.value } == 1) "Mostly ${plural(top.key)}" else "Any day"
+            }
+        }
+    }
+
+    /** When a person comes up in a year: "Every month", "Since September", "Most months", "3 months". */
+    fun monthsTheyComeUp(byMonth: List<Int>, lastMonth: Int): String {
+        val months = (1..lastMonth).filter { byMonth[it - 1] > 0 }
+        if (months.isEmpty()) return ""
+        val first = months.first()
+        return when {
+            months.size == lastMonth && lastMonth > 1 -> "Every month"
+            first > 1 && months.size == lastMonth - first + 1 && months.size >= 2 -> "Since ${PatternsLabels.monthName(first)}"
+            months.size * 2 > lastMonth -> "Most months"
+            months.size == 1 -> PatternsLabels.monthName(first)
+            else -> "${months.size} months"
+        }
     }
 
     /** Under a topic's bar: "3 more than 1–16 Oct", "1 fewer than 1–16 Oct", "Same as 1–16 Oct", "Not in 1–16 Oct". */
@@ -304,9 +362,8 @@ object PatternsWords {
             else -> "${names(top.take(3).map { it.name })} came up most, on ${days(top[0].count)} each"
         }
         val sofar = if (p.span.end != p.period.end) " ${PatternsLabels.monthName(lastMonth)} is so far;" else ""
-        val sentence = "Numbers are days that month. Darker means more days." +
-            if (decemberAhead) "$sofar December hasn't happened yet." else ""
-        return Section(heading, "Topics · days each topic came up, month by month.", footnote = sentence)
+        val sentence = if (decemberAhead) "$sofar December hasn't happened yet.".trim() else null
+        return Section(heading, "Topics", footnote = sentence)
     }
 
     fun moodAndTopics(p: Patterns): Section {
@@ -319,15 +376,13 @@ object PatternsWords {
             below != null -> "${below.name} days felt heaviest"
             else -> "Your mood was about the same whatever came up"
         }
-        val footnote = "Filled dots are above your usual mood across ${days(usual?.days ?: 0)}, hollow dots below. " +
-            "Topics showing up on a day with a mood is not proof one caused the other."
         val sentence = usual?.let { u ->
             listOfNotNull(
                 above?.let { "${it.name} days averaged ${mood(it.mood.mood)}" },
                 below?.let { "${inline(it.name).replaceFirstChar { c -> if (above == null) c.uppercase() else c.toString() }} days ${mood(it.mood.mood)}" },
             ).takeIf { it.isNotEmpty() }?.joinToString(", ")?.let { "$it; your usual is ${mood(u.mood)}." }
         }
-        return Section(heading, "Mood and topics · your average mood on the days each topic came up.", sentence, footnote)
+        return Section(heading, "Mood and topics", sentence)
     }
 
     fun people(p: Patterns): Section {
@@ -337,14 +392,7 @@ object PatternsWords {
             1 -> "${top[0].name} came up most, on ${days(top[0].count)}"
             else -> "${names(top.take(3).map { it.name })} came up most, on ${days(top[0].count)} each"
         }
-        val label = if (p.period is RecapPeriod.Year) {
-            "People · days you mentioned each person, month by month. Only you see this."
-        } else {
-            "People · names from your entries. Only you see this."
-        }
-        val first = p.people.firstOrNull()
-        val sentence = first?.let { person -> weekdays(person.byWeekday)?.let { "${person.name}: ${it.replaceFirstChar { c -> c.lowercase() }}" } }
-        return Section(heading, label, sentence)
+        return Section(heading, "People")
     }
 
     fun moodByTime(p: Patterns): Section {
@@ -359,27 +407,11 @@ object PatternsWords {
         val heading = when {
             known.size < 2 -> "Too few days with a mood to compare ${if (year) "months" else "weekdays"}"
             best == worst -> "Your ${if (year) "months" else "weekdays"} felt about the same on average"
-            year -> "${names(lightest.map { name(it.key) })} ${if (lightest.size == 1) "was your lightest month" else "were your lightest months"}"
-            else -> "${names(lightest.map { name(it.key) })} were the lightest"
+            year -> "${names(lightest.map { name(it.key) })} ${if (lightest.size == 1) "was" else "were"} the lightest, " +
+                "${names(heaviest.map { name(it.key) })} the heaviest"
+            else -> "${names(lightest.map { name(it.key) })} were the lightest, ${names(heaviest.map { name(it.key) })} the heaviest"
         }
-        val label = if (year) "Mood · average mood each month." else "Mood by weekday · average mood on each weekday and how many days it’s based on."
-        val tooFew = buckets.filter { it.average == null && it.days > 0 }
-        val sentence = if (known.size >= 2 && best != worst) {
-            val main = if (year) {
-                "${names(lightest.map { name(it.key) })} ${if (lightest.size == 1) "was" else "were"} the lightest and ${names(heaviest.map { name(it.key) })} the heaviest."
-            } else {
-                "${names(lightest.map { name(it.key) })} were your lightest days; ${names(heaviest.map { name(it.key) })} the heaviest."
-            }
-            val few = if (!year && tooFew.isNotEmpty()) {
-                " ${names(tooFew.map { PatternsLabels.weekday(DayOfWeek.of(it.key)) })} ${if (tooFew.size == 1) "has" else "have"} only one day so far."
-            } else {
-                ""
-            }
-            main + few + if (year) " The number under each face is how many days it’s based on." else ""
-        } else {
-            null
-        }
-        return Section(heading, label, sentence)
+        return Section(heading, if (year) "Mood by month" else "Mood by weekday")
     }
 
     fun whenYouWrite(p: Patterns): Section {
@@ -405,19 +437,7 @@ object PatternsWords {
             tied.size == 1 -> "You write ${partPhrase(tied[0])}"
             else -> "You write as much ${names(tied.map(::partPhrase))}"
         }
-        val after17 = (counts[DayPart.EVENING] ?: 0) + (counts[DayPart.NIGHT] ?: 0)
-        val label = when {
-            year -> "When · entries by time of day, first half vs second half."
-            week -> "When · $after17 of ${entries(total)} came after 17:00."
-            else -> "When · ${entries(total)} by time of day."
-        }
-        val sentence = when {
-            total == 0 || week -> null
-            year -> null
-            tied.size == 1 -> "More of your entries came ${partPhrase(tied[0])} than at any other time."
-            else -> null
-        }
-        return Section(heading, label, sentence)
+        return Section(heading, "When")
     }
 
     fun partPhrase(part: DayPart): String = when (part) {
@@ -453,8 +473,7 @@ object PatternsWords {
             downs.isNotEmpty() -> "${list(downs)} went down"
             else -> "About the same as last week"
         }
-        val against = PatternsLabels.range(p.period, p.previousSpan).substringBeforeLast(' ')
-        return Section(heading, "Since last week · compared with $against.")
+        return Section(heading, "Since last week")
     }
 
     fun places(p: Patterns): Section {
@@ -466,7 +485,7 @@ object PatternsWords {
         }
         return Section(
             heading = top?.let { "Most days happened in ${it.name.substringBefore(',')}" } ?: "No place came up twice yet",
-            label = "Places · days at each place and your average mood there.",
+            label = "Places",
             sentence = sentence,
         )
     }
@@ -479,7 +498,7 @@ object PatternsWords {
             1 -> "“${top[0].word.replaceFirstChar { it.uppercase() }}” was your word of the $noun"
             else -> "${names(top.take(3).map { "“${it.word}”" })} were your words of the $noun"
         }
-        return Section(heading, "Words · small words like “yang” and “the” are left out.")
+        return Section(heading, "Words")
     }
 
     /** What a screen reader hears for a list of bars: "Work, 9 days. Family, 6 days." */

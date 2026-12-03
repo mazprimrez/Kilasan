@@ -101,4 +101,29 @@ class TagRequestTest {
         assertFalse(TagHash.matches("Ga jadi berenang.", v1))
         assertFalse(TagHash.matches(words, null))
     }
+
+    private val tracked = listOf(
+        com.onedayonesecond.data.TrackedTopic(id = 1, name = "Work", createdAt = 0),
+        com.onedayonesecond.data.TrackedTopic(id = 2, name = "Film photography", description = "Shooting and developing film", createdAt = 0),
+    )
+
+    @Test
+    fun `with a tracked list the request sends it and no free topic vocabulary`() {
+        val request = TagRequest.build(listOf(entry(7, "x")), mapOf(EntryTag.KIND_TOPIC to listOf("Kerjaan")), tracked)
+        val topics = request.getJSONArray("topics")
+        assertEquals("Work", topics.getJSONObject(0).getString("name"))
+        assertEquals("Shooting and developing film", topics.getJSONObject(1).getString("description"))
+        assertFalse(request.getJSONObject("vocabulary").has("topics"))
+    }
+
+    @Test
+    fun `the tagger never stores a topic outside the tracked list`() {
+        val reply = JSONObject(
+            """{"tags":[{"entryId":7,"topics":["work","Kerjaan","Side projects","Film Photography"],"habits":[],"people":[],
+            "themes":[{"name":"Side projects","quote":"fixing the app"},{"name":"Morning runs","quote":"ran"},{"name":"Work","quote":"w"}]}]}""",
+        )
+        val set = TagRequest.parse(reply, setOf(7L), tracked).getValue(7L)
+        assertEquals(listOf("Work", "Film photography"), set.topics)
+        assertEquals(listOf(TagSet.Theme("Side projects", "fixing the app")), set.themes)
+    }
 }

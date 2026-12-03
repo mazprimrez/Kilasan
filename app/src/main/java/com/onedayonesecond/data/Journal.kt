@@ -131,11 +131,15 @@ data class EntryTag(
     val value: String,
     val taggedAt: Long,
     val sourceHash: String,
+    /** For [KIND_THEME] only: a short piece of the entry's own words that shows the theme. */
+    val quote: String? = null,
 ) {
     companion object {
         const val KIND_TOPIC = "topic"
         const val KIND_HABIT = "habit"
         const val KIND_PERSON = "person"
+        /** Something the entry is about that no tracked topic covers; it may become a suggestion. */
+        const val KIND_THEME = "theme"
         const val KIND_NONE = "none"
     }
 }
@@ -223,5 +227,19 @@ object JournalSchema {
         "UPDATE `entry_tags` SET `value` = 'Tired' WHERE `kind` = 'topic' AND lower(trim(`value`)) = 'sleep'",
         "CREATE TABLE IF NOT EXISTS `so_far_summaries` (`key` TEXT NOT NULL, `text` TEXT NOT NULL, `through` INTEGER NOT NULL, " +
             "`sourceHash` TEXT NOT NULL, `writtenAt` INTEGER NOT NULL, PRIMARY KEY(`key`))",
+    )
+
+    /**
+     * Version 9 adds the topics Recap sorts entries into, the suggestions decided on,
+     * and a quote on tags (for themes). Nothing that exists changes; the list is
+     * seeded from the topics already tagged ([TopicSeed]). Must match app/schemas/.../9.json.
+     */
+    val MIGRATION_8_9_SQL = listOf(
+        "ALTER TABLE `entry_tags` ADD COLUMN `quote` TEXT",
+        "CREATE TABLE IF NOT EXISTS `tracked_topics` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, " +
+            "`name` TEXT NOT NULL, `description` TEXT, `createdAt` INTEGER NOT NULL, `archived` INTEGER NOT NULL)",
+        "CREATE TABLE IF NOT EXISTS `topic_suggestions` (`name` TEXT NOT NULL, `days` INTEGER NOT NULL, " +
+            "`quote` TEXT NOT NULL, `periodKey` TEXT NOT NULL, `status` TEXT NOT NULL, `dismissedAtDays` INTEGER, " +
+            "PRIMARY KEY(`name`, `periodKey`))",
     )
 }

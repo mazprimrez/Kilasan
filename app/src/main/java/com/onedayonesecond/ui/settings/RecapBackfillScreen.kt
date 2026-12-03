@@ -141,8 +141,7 @@ fun RecapBackfillScreen(
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
             BodyText(
-                "Write letters for past weeks and months that don't have one yet, from your entries as they are " +
-                    "now. They're written one at a time, oldest first, and carry on in the background.",
+                "Letters for past weeks and months without one, oldest first.",
             )
 
             when {
@@ -166,7 +165,7 @@ private fun Running(progress: BackfillProgress, onStop: () -> Unit) {
         Hairline()
         Text(BackfillLabels.progress(progress), style = AppType.Heading, color = Palette.Ink)
         ProgressLine(if (progress.total == 0) 0f else progress.handled.toFloat() / progress.total)
-        MetaText(progress.waiting ?: "You can leave this page. A notification shows how far it is.")
+        MetaText(progress.waiting ?: "You can leave this page.")
         QuietButton("Stop", onStop)
         MetaText("Stopping keeps the letters already written.")
     }

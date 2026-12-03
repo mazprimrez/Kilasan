@@ -1,7 +1,6 @@
 package com.onedayonesecond.ui.recaps
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -12,41 +11,34 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.geometry.CornerRadius
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.PathEffect
-import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
-import com.onedayonesecond.journal.ActivitySource
+import com.onedayonesecond.data.Mood
+import com.onedayonesecond.journal.ActivityCount
 import com.onedayonesecond.journal.BodySummary
 import com.onedayonesecond.journal.BodyWords
-import com.onedayonesecond.journal.MoveSource
+import com.onedayonesecond.journal.ItemSummary
+import com.onedayonesecond.journal.MoodAverage
 import com.onedayonesecond.journal.MoodGroup
 import com.onedayonesecond.journal.PatternsWords
-import com.onedayonesecond.journal.PhaseRow
 import com.onedayonesecond.journal.RecapLetter
 import com.onedayonesecond.journal.RecapPeriod
-import com.onedayonesecond.ui.body.ActivityIcon
-import com.onedayonesecond.ui.body.Legend
 import com.onedayonesecond.ui.body.MoodTrack
-import com.onedayonesecond.ui.body.SourceLook
-import com.onedayonesecond.ui.body.SourceSquare
+import com.onedayonesecond.ui.body.MovedLegend
+import com.onedayonesecond.ui.body.MovedSquare
 import com.onedayonesecond.ui.body.TrackRow
 import com.onedayonesecond.ui.theme.AppType
 import com.onedayonesecond.ui.theme.MoodFace
@@ -55,30 +47,25 @@ import java.time.LocalDate
 import java.time.format.TextStyle
 import java.util.Locale
 
-private val SOURCES = listOf(
-    SourceLook.HEALTH_CONNECT to "From Health Connect",
-    SourceLook.WRITING to "Only in your writing",
-)
+/** The year's per-month bars: one tint for every month, the busiest in Rose. */
+private val MonthBar = Color(0xFFE58AAB)
 
 /**
- * "Your body": how you moved, active calories and the cycle, next to your mood. The
- * heading is the letter's finding when it has one; every number is the phone's.
+ * "Your body" for a month or a year: how you moved, active calories and the cycle, next
+ * to your mood. Movement has one look, whatever its source. The week shows its body in
+ * the day grid instead. The heading is the letter's finding when it has one; every
+ * number is the phone's.
  */
 @Composable
 internal fun YourBody(state: RecapUiState, letter: RecapLetter?, links: RecapLinks) {
+    if (state.period is RecapPeriod.Week) return
     val body = state.body ?: return
     val s = body.summary
     val heading = letter?.bodyFinding?.takeIf { it.isNotBlank() } ?: BodyWords.heading(s)
-    val section = PatternsWords.Section(heading, "Your body · how you moved, active calories and your cycle, next to your mood.")
+    val section = PatternsWords.Section(heading, "Your body")
     PatternSection(section) {
-        if (state.period is RecapPeriod.Week) {
-            WeekBodyTable(state, s)
-            val lines = letter?.bodyLines?.takeIf { it.isNotEmpty() } ?: BodyWords.weekLines(s)
-            lines.forEach { Text(it, style = AppType.Meta, color = Palette.Ink, modifier = Modifier.padding(top = 12.dp)) }
-        } else {
-            Text(BodyWords.coverage(state.period, s, body.cycleFrom), style = AppType.Meta, color = Palette.Muted)
-            LongerBody(state.period, s)
-        }
+        BodyWords.coverage(state.period, s, body.cycleFrom)?.let { Text(it, style = AppType.Meta, color = Palette.Muted) }
+        LongerBody(state.period, s, state.moods, letter)
         if (s.hasCycle) LinkRow("See your cycle and mood", links.cycle, Modifier.padding(top = 8.dp))
     }
 }
@@ -93,48 +80,83 @@ private fun Sentence(text: String?) {
     text?.let { Text(it, style = AppType.Meta, color = Palette.Ink, modifier = Modifier.padding(top = 12.dp)) }
 }
 
-@Composable
-private fun LongerBody(period: RecapPeriod, s: BodySummary) {
-    val usual = s.usual
-    var usualSaid = false
-    @Composable
-    fun track(groups: List<MoodGroup>) {
-        if (usual == null || groups.none { it.average != null }) return
-        MoodTrack(groups.map { TrackRow(it.label, it.count, it.average) }, usual)
-        if (!usualSaid) {
-            Text(BodyWords.usualLine(usual), style = AppType.Small, color = Palette.Muted, modifier = Modifier.padding(top = 8.dp))
-            usualSaid = true
-        }
+/** "4 h 5 min", "52 min", "8 h". */
+internal fun duration(minutes: Int): String {
+    val h = minutes / 60
+    val m = minutes % 60
+    return when {
+        h == 0 -> "$m min"
+        m == 0 -> "$h h"
+        else -> "$h h $m min"
+    }
+}
+
+/** One row per activity: Rose icon, total time, mood on its days, days, and the letter's summary. */
+internal fun activityRows(activities: List<ActivityCount>, moods: Map<LocalDate, Mood>, letter: RecapLetter?): List<RecapRowData> =
+    activities.map { a ->
+        RecapRowData(
+            key = "activity:${a.name}",
+            name = a.name,
+            days = a.days,
+            average = moodOn(a.dates, moods),
+            sub = a.minutes?.let(::duration),
+            spokenSub = a.minutes?.let { "${duration(it)} in all" },
+            summary = letter?.summaryOf(ItemSummary.KIND_ACTIVITY, a.name),
+            icon = a.kind,
+        )
     }
 
-    if (s.movedDays > 0) {
-        SubHeading(if (period is RecapPeriod.Year) "Days you moved, per month" else "Days you moved")
-        if (period is RecapPeriod.Year) {
-            val byMonth = (1..12).map { m ->
-                val days = s.moved.values.filter { it.date.monthValue == m }
-                days.count { it.fromHealthConnect } to days.count { !it.fromHealthConnect }
-            }
-            MovedPerMonth(byMonth, lastMonth = s.dates.lastOrNull()?.monthValue ?: 12)
-            Legend(listOf(SourceLook.HEALTH_CONNECT to "Health Connect, plus your writing", SourceLook.WRITING to "Only your writing"))
-            Sentence(BodyWords.busiestMonth(byMonth.map { it.first + it.second }))
-        } else {
-            MovedStrip(s)
-            Legend(SOURCES.map { it.first to it.second.removePrefix("From ") } + (SourceLook.NONE to "Didn't move"))
-            Sentence(BodyWords.moved(s))
-        }
-        Spacer(Modifier.height(16.dp))
-        track(s.movedVsOther)
+@Composable
+private fun LongerBody(period: RecapPeriod, s: BodySummary, moods: Map<LocalDate, Mood>, letter: RecapLetter?) {
+    val usual = s.usual
+    val year = period is RecapPeriod.Year
 
-        if (s.activities.isNotEmpty() && period !is RecapPeriod.Year) {
+    if (s.movedDays > 0) {
+        if (year) {
+            SubHeading("Days you moved, per month")
+            val lastMonth = s.dates.lastOrNull()?.monthValue ?: 12
+            val byMonth = (1..12).map { m -> s.moved.keys.count { it.monthValue == m } }
+            MovedPerMonth(byMonth, lastMonth, s, moods)
+            Sentence(BodyWords.busiestMonth(byMonth))
+            Spacer(Modifier.height(16.dp))
+            if (usual != null && s.movedVsOther.any { it.average != null }) {
+                MoodTrack(s.movedVsOther.map { TrackRow(it.label, it.count, it.average) }, usual)
+                Text(BodyWords.usualLine(usual), style = AppType.Small, color = Palette.Muted, modifier = Modifier.padding(top = 8.dp))
+            }
+            if (s.activities.isNotEmpty()) {
+                SubHeading("How you moved")
+                RecapRowList(
+                    activityRows(s.activities, moods, letter).asItems(),
+                    usual,
+                    Modifier.testTag("howYouMoved"),
+                    labelWidth = ActivityLabelWidth,
+                )
+                RecapListNote(usual)
+            }
+        } else {
+            SubHeading("Days you moved")
+            MovedStrip(s)
+            MovedLegend()
+            Sentence(BodyWords.moved(s))
             SubHeading("How you moved")
-            ActivityBars(s)
-            Sentence(BodyWords.bothCount(s))
+            val moved = s.movedVsOther.getOrNull(0)
+            val other = s.movedVsOther.getOrNull(1)
+            val items = buildList {
+                add(RecapListItem.Item(aggregateRow("Days you moved", s.movedDays, moved)))
+                add(RecapListItem.Item(aggregateRow("Other days", s.dates.size - s.movedDays, other)))
+                if (s.activities.isNotEmpty()) {
+                    add(RecapListItem.Group("By activity"))
+                    addAll(activityRows(s.activities, moods, letter).asItems())
+                }
+            }
+            RecapRowList(items, usual, Modifier.testTag("howYouMoved"), labelWidth = ActivityLabelWidth)
+            RecapListNote(usual)
         }
     }
 
     if (s.kcalGroups.isNotEmpty() && usual != null) {
         SubHeading("Active calories")
-        track(s.kcalGroups)
+        MoodTrack(s.kcalGroups.map { TrackRow(it.label, it.count, it.average) }, usual)
         Sentence(BodyWords.kcal(s))
     }
 
@@ -143,7 +165,7 @@ private fun LongerBody(period: RecapPeriod, s: BodySummary) {
         val rows = s.phases.map { phase ->
             val cycleDays = s.cycle.filter { phase.row.holds(it.value) && it.value.countable }.values.map { it.cycleDay }
             val detail = when {
-                period is RecapPeriod.Year || cycleDays.isEmpty() -> null
+                year || cycleDays.isEmpty() -> null
                 cycleDays.min() == cycleDays.max() -> "day ${cycleDays.min()}"
                 else -> "days ${cycleDays.min()}–${cycleDays.max()}"
             }
@@ -155,23 +177,26 @@ private fun LongerBody(period: RecapPeriod, s: BodySummary) {
     }
 }
 
-/** Every day of the month as a cell: filled Rose from Health Connect, dashed from the writing, empty without. */
+/** "Days you moved" / "Other days": every day of the group counts; the mood rests on the ones with a mood. No summary. */
+private fun aggregateRow(label: String, days: Int, group: MoodGroup?) = RecapRowData(
+    key = "aggregate:$label",
+    name = label,
+    days = days,
+    average = group?.average,
+    sub = "${group?.count ?: 0} with a mood",
+    aggregate = true,
+)
+
+/** Every day of the month as a cell: solid Rose when you moved, pale when not. */
 @Composable
 private fun MovedStrip(s: BodySummary) {
     val dates = s.dates
     val description = "Days you moved: " + dates.filter { it in s.moved }.joinToString(", ") { day ->
-        "${day.dayOfMonth}${if (s.moved[day]!!.fromHealthConnect) "" else " (only in your writing)"}"
+        "${day.dayOfMonth}: " + s.moved.getValue(day).activities.joinToString(" and ") { it.name.lowercase() }
     }
-    Column(Modifier.clearAndSetSemantics { contentDescription = description }) {
+    Column(Modifier.testTag("movedStrip").clearAndSetSemantics { contentDescription = description }) {
         Row(Modifier.fillMaxWidth().height(20.dp), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
-            dates.forEach { date ->
-                val look = when {
-                    date !in s.moved -> SourceLook.NONE
-                    s.moved[date]!!.fromHealthConnect -> SourceLook.HEALTH_CONNECT
-                    else -> SourceLook.WRITING
-                }
-                SourceSquare(look, Modifier.weight(1f).fillMaxHeight())
-            }
+            dates.forEach { date -> MovedSquare(date in s.moved, Modifier.weight(1f).fillMaxHeight()) }
         }
         Row(Modifier.fillMaxWidth().padding(top = 4.dp)) {
             val marks = listOf(dates.first(), dates[dates.size / 2], dates.last()).distinct()
@@ -192,193 +217,55 @@ private fun MovedStrip(s: BodySummary) {
     }
 }
 
-/** Twelve columns: days moved each month, Health Connect's part in Rose, the writing's dashed on top. */
+/**
+ * One row per month so far: the name, a bar of days moved (one tint; the busiest month
+ * in Rose), the days, and that month's average mood face.
+ */
 @Composable
-private fun MovedPerMonth(byMonth: List<Pair<Int, Int>>, lastMonth: Int) {
-    val max = byMonth.maxOf { it.first + it.second }.coerceAtLeast(1)
+private fun MovedPerMonth(byMonth: List<Int>, lastMonth: Int, s: BodySummary, moods: Map<LocalDate, Mood>) {
+    val max = byMonth.maxOrNull()?.coerceAtLeast(1) ?: 1
     val locale = Locale.getDefault()
-    Row(Modifier.fillMaxWidth().height(120.dp), horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.Bottom) {
-        byMonth.forEachIndexed { i, (hc, writing) ->
-            val month = java.time.Month.of(i + 1)
-            val name = month.getDisplayName(TextStyle.SHORT, locale)
-            val total = hc + writing
-            Column(
-                Modifier
-                    .weight(1f)
-                    .fillMaxHeight()
-                    .clearAndSetSemantics {
-                        contentDescription = if (i + 1 > lastMonth) "${month.getDisplayName(TextStyle.FULL, locale)}, not yet" else
-                            "${month.getDisplayName(TextStyle.FULL, locale)}: ${PatternsWords.days(total)}" +
-                            if (writing > 0) ", $writing only in your writing" else ""
-                    },
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.Bottom,
-            ) {
-                if (i + 1 <= lastMonth) Text(total.toString(), style = AppType.FrameNumber, color = Palette.Ink)
-                val height = 84.dp
-                Column(Modifier.fillMaxWidth().padding(top = 2.dp)) {
-                    if (writing > 0) {
-                        Box(
-                            Modifier.fillMaxWidth().height(height * writing / max).drawBehind {
-                                drawRoundRect(
-                                    Palette.Muted,
-                                    topLeft = Offset(0.5.dp.toPx(), 0.5.dp.toPx()),
-                                    size = Size(size.width - 1.dp.toPx(), size.height - 1.dp.toPx()),
-                                    cornerRadius = CornerRadius(2.dp.toPx()),
-                                    style = Stroke(1.dp.toPx(), pathEffect = PathEffect.dashPathEffect(floatArrayOf(2.dp.toPx(), 2.dp.toPx()))),
-                                )
-                            },
-                        )
-                    }
-                    if (hc > 0) Box(Modifier.fillMaxWidth().height(height * hc / max).clip(RoundedCornerShape(2.dp)).background(Palette.Rose))
-                    if (total == 0) Box(Modifier.fillMaxWidth().height(2.dp).background(Palette.Hairline))
-                }
-                Text(name.take(3), style = AppType.LabelSmall, color = Palette.Muted, modifier = Modifier.padding(top = 4.dp))
-            }
+    val inSpan = s.dates.toSet()
+    Column(Modifier.testTag("movedPerMonth")) {
+        Row(Modifier.fillMaxWidth().padding(bottom = 4.dp).clearAndSetSemantics { }) {
+            Spacer(Modifier.weight(1f))
+            Text("Days", style = AppType.LabelSmall, color = Palette.Muted, textAlign = TextAlign.End, modifier = Modifier.width(36.dp))
+            Text("Mood", style = AppType.LabelSmall, color = Palette.Muted, textAlign = TextAlign.Center, modifier = Modifier.width(40.dp))
         }
-    }
-}
-
-/** "How you moved": each activity with its icon, a bar of days, and its source's look. */
-@Composable
-private fun ActivityBars(s: BodySummary) {
-    val top = s.activities.maxOf { it.days }
-    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        s.activities.forEach { a ->
-            val source = if (a.source == ActivitySource.WRITING) MoveSource.WRITING else MoveSource.HEALTH_CONNECT
-            val sourceWords = when (a.source) {
-                ActivitySource.HEALTH_CONNECT -> "Health Connect"
-                ActivitySource.WRITING -> "only in your writing"
-                ActivitySource.BOTH -> "Health Connect and your writing"
-            }
+        (1..lastMonth).forEach { m ->
+            val short = java.time.Month.of(m).getDisplayName(TextStyle.SHORT, locale)
+            val days = byMonth[m - 1]
+            val mood = MoodAverage.of(moods.filterKeys { it.monthValue == m && it in inSpan }.values)
             Row(
-                Modifier.fillMaxWidth().heightIn(min = 32.dp).clearAndSetSemantics {
-                    contentDescription = "${a.name}, ${PatternsWords.days(a.days)}, $sourceWords"
-                },
+                Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = 32.dp)
+                    .testTag("month:$m")
+                    .clearAndSetSemantics {
+                        contentDescription = "$short: moved on ${PatternsWords.days(days)}" +
+                            (mood?.let { ", mood ${it.mood.label.lowercase()}" } ?: ", no mood")
+                    },
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                ActivityIcon(a.kind, source, size = 20.dp)
-                Text(a.name, style = AppType.Meta, color = Palette.Ink, modifier = Modifier.width(104.dp).padding(start = 8.dp))
-                Box(Modifier.weight(1f).height(8.dp)) {
-                    val fraction = a.days.toFloat() / top
-                    if (source == MoveSource.WRITING) {
+                Text(short.take(3), style = AppType.Meta, color = Palette.Ink, modifier = Modifier.width(40.dp))
+                Box(Modifier.weight(1f).height(10.dp)) {
+                    if (days > 0) {
                         Box(
-                            Modifier.fillMaxWidth(fraction).fillMaxHeight().drawBehind {
-                                drawRoundRect(
-                                    Palette.Muted,
-                                    cornerRadius = CornerRadius(4.dp.toPx()),
-                                    style = Stroke(1.dp.toPx(), pathEffect = PathEffect.dashPathEffect(floatArrayOf(2.dp.toPx(), 2.dp.toPx()))),
-                                )
-                            },
+                            Modifier
+                                .fillMaxWidth(days.toFloat() / max)
+                                .fillMaxHeight()
+                                .clip(RoundedCornerShape(2.dp))
+                                .background(if (days == max) Palette.Rose else MonthBar),
                         )
                     } else {
-                        Box(Modifier.fillMaxWidth().fillMaxHeight().clip(RoundedCornerShape(4.dp)).background(Palette.Hairline))
-                        Box(Modifier.fillMaxWidth(fraction).fillMaxHeight().clip(RoundedCornerShape(4.dp)).background(Palette.Rose))
+                        Box(Modifier.width(2.dp).fillMaxHeight().background(Palette.Hairline))
                     }
                 }
-                Text(a.days.toString(), style = AppType.Value, color = Palette.Ink, modifier = Modifier.padding(start = 10.dp))
-            }
-        }
-    }
-}
-
-/** The week in a table: mood, how you moved, active kcal and cycle day, under the days. */
-@Composable
-private fun WeekBodyTable(state: RecapUiState, s: BodySummary) {
-    val week = state.period as RecapPeriod.Week
-    val dates = (0L..6L).map { week.start.plusDays(it) }
-    val labelWidth = 88.dp
-    val locale = Locale.getDefault()
-    fun weekday(d: LocalDate) = d.dayOfWeek.getDisplayName(TextStyle.FULL, locale)
-
-    @Composable
-    fun TableRow(label: String, description: String, cell: @Composable (LocalDate) -> Unit) {
-        Row(
-            Modifier
-                .fillMaxWidth()
-                .heightIn(min = 36.dp)
-                .drawBehind { drawLine(Palette.Hairline, Offset.Zero, Offset(size.width, 0f), 1.dp.toPx()) }
-                .clearAndSetSemantics { contentDescription = "$label: $description" },
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Text(label, style = AppType.Meta, color = Palette.Muted, modifier = Modifier.width(labelWidth))
-            dates.forEach { d -> Box(Modifier.weight(1f).height(36.dp), contentAlignment = Alignment.Center) { cell(d) } }
-        }
-    }
-
-    Column {
-        Row(Modifier.fillMaxWidth().padding(bottom = 6.dp).clearAndSetSemantics { }) {
-            Spacer(Modifier.width(labelWidth))
-            dates.forEach { d ->
-                Text(
-                    d.dayOfWeek.getDisplayName(TextStyle.NARROW, locale),
-                    style = AppType.LabelSmall,
-                    color = Palette.Muted,
-                    textAlign = TextAlign.Center,
-                    modifier = Modifier.weight(1f),
-                )
-            }
-        }
-        val dash = @Composable { Text("–", style = AppType.Meta, color = Palette.Muted) }
-        TableRow("Mood", dates.joinToString(", ") { "${weekday(it)} ${state.moods[it]?.label?.lowercase() ?: "no mood"}" }) { d ->
-            state.moods[d]?.let { MoodFace(it, size = 18.dp) } ?: dash()
-        }
-        TableRow(
-            "Moved",
-            dates.joinToString(", ") { d ->
-                val m = s.moved[d]?.main
-                "${weekday(d)} " + (m?.let { "${it.name.lowercase()}${if (it.source == MoveSource.WRITING) ", only in your writing" else ""}" } ?: "no")
-            },
-        ) { d ->
-            s.moved[d]?.main?.let { ActivityIcon(it.kind, it.source, size = 20.dp) } ?: dash()
-        }
-        if (s.kcal.isNotEmpty()) {
-            TableRow("Active kcal", dates.joinToString(", ") { "${weekday(it)} ${s.kcal[it] ?: "none"}" }) { d ->
-                s.kcal[d]?.let { Text(it.toString(), style = AppType.FrameNumber, color = Palette.Ink) } ?: dash()
-            }
-        }
-        if (s.cycle.isNotEmpty()) {
-            TableRow(
-                "Cycle day",
-                dates.joinToString(", ") { d ->
-                    val c = s.cycle[d]
-                    "${weekday(d)} " + when {
-                        c == null -> "unknown"
-                        c.ovulation -> "day ${c.cycleDay}, ovulation, estimated"
-                        c.fertile -> "day ${c.cycleDay}, fertile window"
-                        else -> "day ${c.cycleDay}, ${c.phase.name.lowercase()}"
-                    }
-                },
-            ) { d ->
-                val c = s.cycle[d]
-                if (c == null) dash() else Box(
-                    Modifier
-                        .size(26.dp)
-                        .then(if (c.fertile || c.ovulation) Modifier.clip(CircleShape).background(Palette.BlushTint) else Modifier)
-                        .then(if (c.ovulation) Modifier.border(1.5.dp, Palette.Rose, CircleShape) else Modifier),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Text(
-                        c.cycleDay.toString(),
-                        style = AppType.FrameNumber,
-                        color = if (c.periodDay != null) Palette.Rose else Palette.Ink,
-                    )
-                }
-            }
-        }
-        Legend(SOURCES)
-        if (s.cycle.values.any { it.fertile || it.ovulation }) {
-            Row(Modifier.padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.CenterVertically) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Box(Modifier.size(10.dp).clip(CircleShape).background(Palette.BlushTint).border(0.5.dp, Palette.FrameLine, CircleShape))
-                    Text("Fertile window", style = AppType.Small, color = Palette.Muted, modifier = Modifier.padding(start = 6.dp))
-                }
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Box(Modifier.size(10.dp).border(1.5.dp, Palette.Rose, CircleShape))
-                    Text("Ovulation, estimated", style = AppType.Small, color = Palette.Muted, modifier = Modifier.padding(start = 6.dp))
+                Text(days.toString(), style = AppType.Value, color = Palette.Ink, textAlign = TextAlign.End, modifier = Modifier.width(36.dp))
+                Box(Modifier.width(40.dp), contentAlignment = Alignment.Center) {
+                    mood?.let { MoodFace(it.mood, size = 24.dp, color = Palette.Rose) }
                 }
             }
         }
     }
 }
-

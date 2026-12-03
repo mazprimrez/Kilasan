@@ -25,6 +25,7 @@ object Routes {
     const val REEL_TEXT = "settings/reel-text"
     const val BACKUP = "settings/backup"
     const val RECAP_BACKFILL = "settings/recaps"
+    const val TOPICS = "settings/topics"
     const val ABOUT = "about"
     const val ADD_BOOK = "books/add"
     const val BOOK_PATTERN = "book/{$ARG_BOOK}"

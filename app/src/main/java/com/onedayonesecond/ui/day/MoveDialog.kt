@@ -147,7 +147,7 @@ fun MoveDialog(
                     },
                 )
                 SmallText(
-                    "Filled frames already have a second. Days after today can't hold one yet.",
+                    "Filled days already have a second.",
                     Modifier.padding(top = 12.dp),
                 )
 

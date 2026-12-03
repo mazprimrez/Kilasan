@@ -9,8 +9,12 @@ data class TagSet(
     val topics: List<String> = emptyList(),
     val habits: List<String> = emptyList(),
     val people: List<String> = emptyList(),
+    /** What the entry is about that no tracked topic covers, with a short quote from it. */
+    val themes: List<Theme> = emptyList(),
 ) {
-    val isEmpty: Boolean get() = topics.isEmpty() && habits.isEmpty() && people.isEmpty()
+    data class Theme(val name: String, val quote: String)
+
+    val isEmpty: Boolean get() = topics.isEmpty() && habits.isEmpty() && people.isEmpty() && themes.isEmpty()
 
     /**
      * The rows to store for [entryId]. An entry about nothing in particular gets one
@@ -19,7 +23,10 @@ data class TagSet(
     fun rows(entryId: Long, sourceHash: String, taggedAt: Long): List<EntryTag> {
         fun of(kind: String, values: List<String>) =
             values.map { EntryTag(entryId = entryId, kind = kind, value = it, taggedAt = taggedAt, sourceHash = sourceHash) }
-        val rows = of(EntryTag.KIND_TOPIC, topics) + of(EntryTag.KIND_HABIT, habits) + of(EntryTag.KIND_PERSON, people)
+        val themeRows = themes.map {
+            EntryTag(entryId = entryId, kind = EntryTag.KIND_THEME, value = it.name, taggedAt = taggedAt, sourceHash = sourceHash, quote = it.quote)
+        }
+        val rows = of(EntryTag.KIND_TOPIC, topics) + of(EntryTag.KIND_HABIT, habits) + of(EntryTag.KIND_PERSON, people) + themeRows
         return rows.ifEmpty { of(EntryTag.KIND_NONE, listOf("")) }
     }
 
@@ -29,6 +36,7 @@ data class TagSet(
             topics = rows.filter { it.kind == EntryTag.KIND_TOPIC }.map { it.value },
             habits = rows.filter { it.kind == EntryTag.KIND_HABIT }.map { it.value },
             people = rows.filter { it.kind == EntryTag.KIND_PERSON }.map { it.value },
+            themes = rows.filter { it.kind == EntryTag.KIND_THEME }.map { Theme(it.value, it.quote.orEmpty()) },
         )
     }
 }
@@ -46,6 +54,13 @@ object TagHash {
 
     /** Null for an entry without words: there is nothing to tag. */
     fun of(text: String?): String? = hash(text, "v$VERSION\n")
+
+    /**
+     * A fingerprint that still [matches] [text] but that [needsTags] treats as out of
+     * date: the entry's tags keep counting until new ones replace them. Used to tag a
+     * period again after the tracked topics change.
+     */
+    fun stale(text: String?): String? = v1(text)
 
     /** The hash version 1 used: the words alone. */
     private fun v1(text: String?): String? = hash(text, "")

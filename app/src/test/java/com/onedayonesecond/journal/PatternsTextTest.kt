@@ -85,7 +85,7 @@ class PatternsTextTest {
     fun `the summary and the counted line come from the numbers`() {
         val p = patterns()
         assertEquals("Work came up most, on 5 of your 6 days with entries. Your average mood was good.", PatternsWords.summary(p))
-        assertEquals("From 9 to 15 November: 6 days with entries, 6 entries. Counted on your phone.", PatternsWords.counted(p))
+        assertEquals("6 days with entries, 6 entries", PatternsWords.counted(p))
     }
 
     @Test
@@ -94,16 +94,16 @@ class PatternsTextTest {
         assertEquals("Work Monday to Friday", PatternsWords.glance(p).heading)
         val whenSection = PatternsWords.whenYouWrite(p)
         assertEquals("You wrote in the evening", whenSection.heading)
-        assertEquals("When · 6 of 6 entries came after 17:00.", whenSection.label)
+        assertEquals("When", whenSection.label)
         val mood = PatternsWords.weekMood(p)!!
         assertEquals("Your mood climbed from Monday to Tuesday", mood.heading)
-        assertEquals("Mood · from neutral on Monday to great on Tuesday.", mood.label)
+        assertEquals("Mood", mood.label)
         assertNull("moving is in Your body now, not under mood", mood.sentence)
         assertNull(mood.footnote)
         val since = PatternsWords.sinceLast(p)
         assertEquals("Work went up", since.heading)
         assertEquals("one list, never \"and … and\"", "Moving and work went up", PatternsWords.sinceLast(p, movedUp = true).heading)
-        assertEquals("Since last week · compared with 2–8 November.", since.label)
+        assertEquals("Since last week", since.label)
         val lines = PatternsWords.sinceLastLines(p)
         assertEquals("Work went up from 0 to 5 days.", lines.first().text)
         assertEquals(Direction.UP, lines.first().direction)
@@ -151,14 +151,9 @@ class PatternsTextTest {
     }
 
     @Test
-    fun `one footer, and a week adds that it is short`() {
-        assertEquals(
-            "Counted on your phone from your entries and Health Connect. Things that happen on the same day don't prove " +
-                "one caused the other. A reflection, not therapy. A week is short: these are single days, not habits.",
-            PatternsWords.footer(week),
-        )
-        val base = "Counted on your phone from your entries and Health Connect. Things that happen on the same day don't prove " +
-            "one caused the other. A reflection, not therapy."
+    fun `one short footer for every period`() {
+        val base = "Same day doesn't mean one caused the other. A reflection, not therapy."
+        assertEquals(base, PatternsWords.footer(week))
         assertEquals(base, PatternsWords.footer(november))
         assertEquals(base, PatternsWords.footer(year))
     }

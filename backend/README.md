@@ -3,8 +3,8 @@
 A small FastAPI service for Cloud Run. It sits between the app and Gemini on Vertex AI
 and does six things: types out voice notes, types out notebook and pen pages, writes
 the weekly, monthly and yearly recaps and the period-so-far summary, writes a book's summary and review ideas from
-the thoughts logged while reading it, and tags entries with the topics, habits and
-people that Patterns counts. What the app sends and gets back is in
+the thoughts logged while reading it, and tags entries with the topics, habits,
+people and themes that Patterns counts. What the app sends and gets back is in
 [docs/JOURNAL_BACKEND.md](../docs/JOURNAL_BACKEND.md).
 
 | Path | What lives there |
@@ -14,9 +14,9 @@ people that Patterns counts. What the app sends and gets back is in
 | `app/model.py` | The one call to Gemini on Vertex AI |
 | `app/transcription.py` | `transcribe(audio, mime_type)`: the only place that knows who transcribes |
 | `app/extraction.py` | Page image to text |
-| `app/recap.py` | Recap request, reply shape, the quote check and the body number check |
+| `app/recap.py` | Recap request, reply shape, the quote check, the body number check, and the checks on row summaries and mood drivers |
 | `app/summary.py` | `/summary`: the period so far, in one paragraph |
-| `app/tag.py` | `/tag`: entries to topics, habits and people, checked against what was sent |
+| `app/tag.py` | `/tag`: entries to topics, habits, people and themes, checked against what was sent |
 | `app/book_recap.py` | Book summary request, reply shape, and the checks on the quote and the points |
 | `prompts/recap.md` | The recap prompt. Edit it and redeploy; no code changes |
 | `prompts/summary.md` | The period-so-far summary prompt |

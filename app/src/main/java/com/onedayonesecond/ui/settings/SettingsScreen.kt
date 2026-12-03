@@ -97,13 +97,16 @@ fun SettingsScreen(
     onTextSettings: () -> Unit,
     onBackup: () -> Unit,
     onRecapBackfill: () -> Unit,
+    onTopics: () -> Unit,
     onRecentlyDeleted: () -> Unit,
     onAbout: () -> Unit,
     compile: CompileViewModel,
     backup: BackupViewModel,
     viewModel: SettingsViewModel = viewModel(factory = SettingsViewModel.Factory),
+    topics: TopicsViewModel = viewModel(factory = TopicsViewModel.Factory),
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
+    val topicsState by topics.state.collectAsStateWithLifecycle()
     val reel by compile.state.collectAsStateWithLifecycle()
     val drive by backup.state.collectAsStateWithLifecycle()
     val context = LocalContext.current
@@ -156,7 +159,7 @@ fun SettingsScreen(
                 ActionRow(
                     "When letters arrive",
                     onClick = null,
-                    subtitle = "The day after each period ends: weekly on Monday, monthly on the 1st, yearly on 1 January",
+                    subtitle = "Mondays, the 1st, and 1 January",
                     icon = LineIcons.Letter,
                 )
             }
@@ -165,19 +168,22 @@ fun SettingsScreen(
                 ActionRow(
                     "Write recaps for past weeks and months",
                     onRecapBackfill,
-                    subtitle = if (state.backfill.running) {
-                        BackfillLabels.progress(state.backfill)
-                    } else {
-                        "For weeks and months that have no letter yet"
-                    },
+                    subtitle = if (state.backfill.running) BackfillLabels.progress(state.backfill) else null,
                     icon = LineIcons.Recaps,
+                    trailing = { Chevron() },
+                )
+                ActionRow(
+                    "Topics to track",
+                    onTopics,
+                    subtitle = if (topicsState.loaded) topicsState.summary else null,
+                    icon = LineIcons.Bars,
                     trailing = { Chevron() },
                 )
                 SwitchRow(
                     "Show people in Recap",
                     state.showPeople,
                     viewModel::setShowPeople,
-                    subtitle = "Names you mention, counted by day. Only on this phone",
+                    subtitle = "Only on this phone",
                     icon = LineIcons.Person,
                 )
                 state.tagging?.let { progress -> TaggingRow(progress, state.taggingStopped, viewModel::setTaggingStopped) }
@@ -293,7 +299,7 @@ fun SettingsScreen(
                 ActionRow(
                     "About Kilasan",
                     onAbout,
-                    subtitle = "Version ${BuildConfig.VERSION_NAME} · what is sent where",
+                    subtitle = "Version ${BuildConfig.VERSION_NAME}",
                     icon = LineIcons.Info,
                     trailing = { Chevron() },
                 )
@@ -387,9 +393,9 @@ private fun HealthSection(
     if (!connected) {
         Text(
             if (health.status != HealthConnectStatus.AVAILABLE) {
-                "Without Health Connect there's no workout icon or health line. You can still mark period days by hand."
+                "Not available. You can still mark period days."
             } else {
-                "Not connected yet: no workout icon or health line until Kilasan may read them."
+                "Not connected"
             },
             style = AppType.Small,
             color = Palette.Muted,
@@ -414,14 +420,14 @@ private fun HealthSection(
         "Cycle in your recap",
         health.switches.cycleEnabled,
         onCycle,
-        subtitle = "Periods from your cycle app, through Health Connect. Mark days here only if you don’t use one",
+        subtitle = "Periods from your cycle app via Health Connect",
         icon = LineIcons.Drop,
     )
     SwitchRow(
         "Use your cycle in letters",
         health.switches.cycleInLetters && health.switches.cycleEnabled,
         onCycleInLetters,
-        subtitle = "The letter writer only sees which phase each day was in",
+        subtitle = "Letters see only each day's phase",
         icon = LineIcons.Letter,
         enabled = health.switches.cycleEnabled,
     )
@@ -491,7 +497,7 @@ private fun NameDialog(current: String, onSave: (String) -> Unit, onDismiss: () 
             }
         }
         SmallText(
-            "Leave it empty and letters start without a name. Letters already written keep theirs.",
+            "Leave empty for no name.",
             Modifier.padding(top = 16.dp),
         )
     }
@@ -521,7 +527,7 @@ private fun ReminderTimeDialog(current: LocalTime, onSave: (LocalTime) -> Unit, 
                 ),
             )
         }
-        SmallText("Only if that day has no second yet. Otherwise the phone stays quiet.")
+        SmallText("Only if the day has no second yet.")
     }
 }
 
@@ -546,10 +552,10 @@ private fun Context.openAppSettings() {
 @Composable
 private fun TaggingRow(progress: EntryTagger.Progress, stopped: Boolean, onStopped: (Boolean) -> Unit) {
     val subtitle = when {
-        progress.total == 0 -> "Entries are tagged with their topics, habits and people as you write"
+        progress.total == 0 -> "Tagged as you write"
         progress.done -> "All ${progress.total} entries are tagged"
-        stopped -> "Stopped at ${progress.tagged} of ${progress.total}. Nothing is sent until you resume."
-        else -> "${progress.tagged} of ${progress.total} entries tagged. Needs a connection."
+        stopped -> "Stopped at ${progress.tagged} of ${progress.total}"
+        else -> "${progress.tagged} of ${progress.total} tagged"
     }
     Column {
         ActionRow(

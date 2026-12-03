@@ -43,15 +43,13 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
-import androidx.compose.ui.text.SpanStyle
-import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -93,16 +91,8 @@ internal fun Modifier.hairlineAbove(): Modifier =
 @Composable
 internal fun SectionLabel(label: String, modifier: Modifier = Modifier) {
     val name = label.substringBefore(" · ")
-    val rest = label.substringAfter(" · ", "")
-    Text(
-        buildAnnotatedString {
-            withStyle(SpanStyle(color = Palette.Rose, fontWeight = FontWeight.SemiBold)) { append(name) }
-            if (rest.isNotEmpty()) append(" · $rest")
-        },
-        style = AppType.Meta,
-        color = Palette.Muted,
-        modifier = modifier.padding(top = 4.dp),
-    )
+    if (name.isBlank()) return
+    Text(name, style = AppType.Meta, color = Palette.Rose, fontWeight = FontWeight.SemiBold, modifier = modifier.padding(top = 4.dp))
 }
 
 /**
@@ -179,126 +169,6 @@ internal fun TrackBar(fraction: Float, top: Boolean, modifier: Modifier = Modifi
                     .clip(RoundedCornerShape(height / 2))
                     .background(if (top) Palette.Rose else Palette.BlushDeep),
             )
-        }
-    }
-}
-
-/** "7" in mono and " days" small and Muted. */
-@Composable
-internal fun DayCount(n: Int, modifier: Modifier = Modifier) {
-    Row(modifier, verticalAlignment = Alignment.Bottom) {
-        Text(n.toString(), style = AppType.Value, color = Palette.Ink)
-        Text(if (n == 1) " day" else " days", style = AppType.Small, color = Palette.Muted, modifier = Modifier.padding(bottom = 1.dp))
-    }
-}
-
-/** One bar of a bar chart. [note] is a short Muted line under it. */
-internal data class Bar(
-    val label: String,
-    val count: Int,
-    val top: Boolean,
-    val note: String? = null,
-    val description: String = "$label, ${PatternsWords.days(count)}",
-)
-
-/** Label on the left, a bar on a track, the count in mono on the right. Read out as one label. */
-@Composable
-internal fun CountBars(
-    bars: List<Bar>,
-    modifier: Modifier = Modifier,
-    labelWidth: Dp = 112.dp,
-    barHeight: Dp = 8.dp,
-    countWidth: Dp = 44.dp,
-    unit: (Int) -> String = { it.toString() },
-) {
-    val max = (bars.maxOfOrNull { it.count } ?: 0).coerceAtLeast(1)
-    Column(
-        modifier.clearAndSetSemantics { contentDescription = bars.joinToString(". ") { it.description } + "." },
-        verticalArrangement = Arrangement.spacedBy(10.dp),
-    ) {
-        bars.forEach { bar ->
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                Text(
-                    bar.label,
-                    style = AppType.Meta,
-                    color = Palette.Ink,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.width(labelWidth).padding(end = 10.dp),
-                )
-                TrackBar(bar.count.toFloat() / max, bar.top, Modifier.weight(1f), barHeight)
-                Text(
-                    unit(bar.count),
-                    style = AppType.Value,
-                    color = Palette.Ink,
-                    textAlign = TextAlign.End,
-                    maxLines = 1,
-                    modifier = Modifier.width(countWidth),
-                )
-            }
-        }
-    }
-}
-
-/**
- * A month's topics: the name and its days above a full-width bar, and under it how it
- * compares with the same days of last month. A row opens out into [below].
- */
-@Composable
-internal fun TopicRows(
-    rows: List<Bar>,
-    previous: List<Int>,
-    open: String?,
-    onToggle: (String) -> Unit,
-    below: @Composable (Bar) -> Unit,
-) {
-    val max = (rows.maxOfOrNull { it.count } ?: 0).coerceAtLeast(1)
-    Column {
-        rows.forEachIndexed { i, bar ->
-            val expanded = open == bar.label
-            Column(Modifier.fillMaxWidth().then(if (i == 0) Modifier else Modifier.hairlineAbove())) {
-                Column(
-                    Modifier
-                        .fillMaxWidth()
-                        .clickable(role = Role.Button) { onToggle(bar.label) }
-                        .padding(vertical = 12.dp)
-                        .clearAndSetSemantics {
-                            contentDescription = bar.description
-                            stateDescription = if (expanded) "Expanded" else "Collapsed"
-                        },
-                ) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text(
-                            bar.label,
-                            style = AppType.Heading,
-                            color = Palette.Ink,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.weight(1f),
-                        )
-                        DayCount(bar.count)
-                    }
-                    TrackBar(bar.count.toFloat() / max, bar.top, Modifier.padding(top = 8.dp))
-                    Row(Modifier.padding(top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-                        val before = previous.getOrElse(i) { 0 }
-                        val icon = when {
-                            before == 0 -> null
-                            bar.count > before -> LineIcons.ArrowUp
-                            bar.count < before -> LineIcons.ArrowDown
-                            else -> LineIcons.ArrowSame
-                        }
-                        if (icon != null) Icon(icon, null, tint = Palette.Muted, modifier = Modifier.padding(end = 2.dp).size(14.dp))
-                        Text(bar.note.orEmpty(), style = AppType.Small, color = Palette.Muted, modifier = Modifier.weight(1f))
-                        Icon(
-                            if (expanded) LineIcons.ChevronUp else LineIcons.ChevronDown,
-                            contentDescription = null,
-                            tint = Palette.Muted,
-                            modifier = Modifier.size(18.dp),
-                        )
-                    }
-                }
-                if (expanded) Column(Modifier.padding(bottom = 16.dp)) { below(bar) }
-            }
         }
     }
 }
@@ -406,18 +276,6 @@ internal fun DayChipRow(days: List<LocalDate>, onOpenDay: (LocalDate) -> Unit, m
                 )
             }
         }
-    }
-}
-
-/** A name and its days above a strip of the whole period's days. */
-@Composable
-internal fun StripRow(name: String, count: Int, content: @Composable () -> Unit) {
-    Column {
-        Row(Modifier.padding(bottom = 8.dp).clearAndSetSemantics { }, verticalAlignment = Alignment.CenterVertically) {
-            Text(name, style = AppType.Heading, color = Palette.Ink, modifier = Modifier.weight(1f))
-            DayCount(count)
-        }
-        content()
     }
 }
 
@@ -548,12 +406,6 @@ internal fun MonthGrid(
             }
         }
     }
-}
-
-/** Mood and topics: the one [MoodTrack], with a topic per row. */
-@Composable
-internal fun MoodTracks(items: List<TopicMood>, usual: MoodAverage) {
-    MoodTrack(items.map { TrackRow(it.name, it.days, it.mood) }, usual)
 }
 
 /**
@@ -760,14 +612,40 @@ internal fun WordChips(words: List<WordCount>) {
     }
 }
 
+/** One row of the week grid: a name, its count, what TalkBack reads, and what each day's cell shows. */
+internal class GlanceRow(
+    val name: String,
+    val count: Int?,
+    val description: String,
+    val cell: @Composable (LocalDate) -> Unit,
+)
+
+/** A row with a Rose dot under each day in [on] and a small pale dot under the others. */
+internal fun dotRow(name: String, on: Set<LocalDate>, dates: List<LocalDate>): GlanceRow {
+    val locale = Locale.getDefault()
+    val days = dates.filter { it in on }
+    return GlanceRow(
+        name,
+        days.size,
+        "$name: " + days.joinToString(", ") { it.dayOfWeek.getDisplayName(TextStyle.FULL, locale) },
+    ) { date -> if (date in on) Box(Modifier.size(10.dp).clip(CircleShape).background(Palette.Rose)) else EmptyDot() }
+}
+
+/** The small pale dot of a day with nothing in a row. */
+@Composable
+internal fun EmptyDot() {
+    Box(Modifier.size(4.dp).clip(CircleShape).background(Palette.FrameLine))
+}
+
 /**
- * The week as a table: the seven frames head seven columns, then a row per topic, habit
- * and person with its name and count on the left and a Rose dot under each day it came up.
+ * The week as a table: the seven frames head seven columns, then groups of rows
+ * (Topics, People, Your body), each with its name and count on the left and its cells
+ * under the days.
  */
 @Composable
 internal fun GlanceTable(
     dates: List<LocalDate>,
-    groups: List<Pair<String, List<Pair<String, Set<LocalDate>>>>>,
+    groups: List<Pair<String, List<GlanceRow>>>,
     frame: @Composable (LocalDate, Modifier) -> Unit,
 ) {
     val nameWidth = 112.dp
@@ -788,37 +666,43 @@ internal fun GlanceTable(
             }
         }
         groups.forEach { (kind, rows) ->
-            Text(kind, style = AppType.Label, color = Palette.Muted, modifier = Modifier.padding(top = 16.dp, bottom = 4.dp))
-            rows.forEach { (name, on) ->
-                val days = dates.filter { it in on }
+            Text(
+                kind,
+                style = AppType.Label,
+                color = Palette.Muted,
+                modifier = Modifier.padding(top = 16.dp, bottom = 4.dp).semantics { heading() },
+            )
+            rows.forEach { row ->
                 Row(
                     Modifier
                         .fillMaxWidth()
                         .hairlineAbove()
                         .heightIn(min = 32.dp)
-                        .clearAndSetSemantics {
-                            contentDescription = "$name: " + days.joinToString(", ") { it.dayOfWeek.getDisplayName(TextStyle.FULL, locale) }
-                        },
+                        .testTag("glance:${row.name}")
+                        .clearAndSetSemantics { contentDescription = row.description },
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Row(Modifier.width(nameWidth).padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
                         Text(
-                            name,
+                            row.name,
                             style = AppType.Meta,
                             color = Palette.Ink,
                             maxLines = 2,
                             overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.weight(1f, fill = false).padding(end = 6.dp),
+                            modifier = Modifier.weight(1f).padding(end = 4.dp),
                         )
-                        Text(days.size.toString(), style = AppType.Timecode, color = Palette.Muted, modifier = Modifier.padding(end = 8.dp))
+                        // Counts line up in one column, however long the name.
+                        Text(
+                            row.count?.toString().orEmpty(),
+                            style = AppType.Timecode,
+                            color = Palette.Muted,
+                            textAlign = TextAlign.End,
+                            modifier = Modifier.width(20.dp).padding(end = 4.dp),
+                        )
                     }
                     dates.forEach { date ->
-                        Box(Modifier.weight(1f).height(32.dp), contentAlignment = Alignment.Center) {
-                            if (date in on) {
-                                Box(Modifier.size(10.dp).clip(CircleShape).background(Palette.Rose))
-                            } else {
-                                Box(Modifier.size(4.dp).clip(CircleShape).background(Palette.FrameLine))
-                            }
+                        Box(Modifier.weight(1f).heightIn(min = 32.dp).padding(vertical = 4.dp), contentAlignment = Alignment.Center) {
+                            row.cell(date)
                         }
                     }
                 }

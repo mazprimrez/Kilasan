@@ -8,6 +8,7 @@ import com.onedayonesecond.ui.compile.CompileViewModel
 import com.onedayonesecond.ui.settings.BackupScreen
 import com.onedayonesecond.ui.settings.ReelTextScreen
 import com.onedayonesecond.ui.settings.RecapBackfillScreen
+import com.onedayonesecond.ui.settings.TopicsScreen
 import com.onedayonesecond.ui.settings.SettingsScreen
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
@@ -287,6 +288,7 @@ private fun androidx.navigation.NavGraphBuilder.destinations(
             onTextSettings = { nav.navigate(Routes.REEL_TEXT) },
             onBackup = { nav.navigate(Routes.BACKUP) },
             onRecapBackfill = { nav.navigate(Routes.RECAP_BACKFILL) },
+            onTopics = { nav.navigate(Routes.TOPICS) },
             onRecentlyDeleted = { nav.navigate(Routes.DELETED) },
             onAbout = { nav.navigate(Routes.ABOUT) },
             compile = viewModel(activity, factory = CompileViewModel.Factory),
@@ -296,6 +298,10 @@ private fun androidx.navigation.NavGraphBuilder.destinations(
 
     screen(Routes.RECAP_BACKFILL, padding) {
         RecapBackfillScreen(onBack = { nav.popBackStack() })
+    }
+
+    screen(Routes.TOPICS, padding) {
+        TopicsScreen(onBack = { nav.popBackStack() })
     }
 
     screen(Routes.REEL_TEXT, padding) {
@@ -411,6 +417,7 @@ private fun androidx.navigation.NavGraphBuilder.destinations(
             onWrite = { nav.navigate(Routes.write(it)) },
             onOpenSettings = { nav.navigate(Routes.SETTINGS) },
             onOpenCycle = { nav.navigate(Routes.CYCLE) },
+            onOpenTopics = { nav.navigate(Routes.TOPICS) },
         )
     }
 

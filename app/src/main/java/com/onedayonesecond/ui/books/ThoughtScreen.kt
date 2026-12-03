@@ -212,7 +212,7 @@ fun ThoughtScreen(
             elapsedMs = 0
             recording = true
         } catch (e: Exception) {
-            container.messages.show("Recording could not start. Check that no other app is using the microphone.")
+            container.messages.show("Couldn't start recording. Is another app using the mic?")
         }
     }
 
@@ -221,7 +221,7 @@ fun ThoughtScreen(
         val file = recorder.finish()
         if (file == null || elapsedMs < MIN_VOICE_MS) {
             file?.delete()
-            container.messages.show("That was too short to keep. Hold on a little longer and try again.")
+            container.messages.show("Too short. Try again.")
         } else {
             attach(file, ThoughtType.VOICE)
         }
@@ -232,7 +232,7 @@ fun ThoughtScreen(
             startRecording()
         } else {
             container.messages.show(
-                "The microphone isn't allowed for Kilasan. Allow it in your phone's Settings, under Apps.",
+                "Microphone is off. Turn it on in Settings, under Apps.",
             )
         }
     }
@@ -428,9 +428,9 @@ fun ThoughtScreen(
                         }
                         SmallText(
                             if (text.isBlank()) {
-                                "What you said is written out after you save."
+                                "Typed out after you save."
                             } else {
-                                "Your typed words are kept as they are; the voice note is saved beside them."
+                                "Saved beside your words."
                             },
                         )
                     }
@@ -466,7 +466,7 @@ fun ThoughtScreen(
             )
             if (!hasContent) {
                 SmallText(
-                    "Write a line, record a voice note or add a photo of the page, then save.",
+                    "Write, record or add a photo.",
                     inset.padding(top = 4.dp),
                 )
             }

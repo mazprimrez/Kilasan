@@ -43,15 +43,48 @@ class BodyPatternsTest {
     }
 
     @Test
-    fun `activities are counted by days and say where they came from`() {
+    fun `activities are counted by days, with their total time, and keep no source`() {
         val moved = Moving.of(
             (1..3).map(::d),
             mapOf(d(1) to listOf(workout(1, "Running", 30))),
             mapOf(d(2) to listOf("Running"), d(3) to listOf("Yoga")),
         )
         val counts = BodyPatterns.activities(moved.values)
-        assertEquals(ActivityCount("Running", ActivityKind.RUNNING, 2, ActivitySource.BOTH), counts[0])
-        assertEquals(ActivitySource.WRITING, counts[1].source)
+        assertEquals(ActivityCount("Running", ActivityKind.RUNNING, listOf(d(1), d(2)), minutes = 30), counts[0])
+        assertEquals(ActivityCount("Yoga", ActivityKind.YOGA, listOf(d(3)), minutes = null), counts[1])
+    }
+
+    @Test
+    fun `body sentences name no source and a day counts once`() {
+        val dates = (1..16).map(::d)
+        val moved = Moving.of(
+            dates,
+            mapOf(d(1) to listOf(workout(1, "Strength training", 45)), d(3) to listOf(workout(3, "Strength training", 40))),
+            mapOf(d(2) to listOf("Gym"), d(14) to listOf("Gym", "Walking")),
+        )
+        val summary = BodyPatterns.of(dates, emptyMap(), moved, emptyMap(), emptyMap(), healthConnectSince = d(1))
+        assertEquals("You moved on 4 of 16 days, most often strength training.", BodyWords.moved(summary))
+        assertEquals(null, BodyWords.coverage(RecapPeriod.Month(java.time.YearMonth.of(2026, 11)), summary, null))
+        listOf(BodyWords.moved(summary)).forEach {
+            assertTrue(it, !it.contains("Health Connect") && !it.contains("only in your writing"))
+        }
+    }
+
+    @Test
+    fun `the week's cycle sentence matches its cells`() {
+        fun info(phase: CyclePhase, day: Int, fertile: Boolean = false, ovulation: Boolean = false) =
+            CycleDayInfo(phase, day, fertile = fertile, ovulation = ovulation)
+        val monday = LocalDate.of(2026, 11, 9)
+        val cycle = mapOf(
+            monday to info(CyclePhase.FOLLICULAR, 13, fertile = true),
+            monday.plusDays(1) to info(CyclePhase.FOLLICULAR, 14, fertile = true),
+            monday.plusDays(2) to info(CyclePhase.FOLLICULAR, 15, fertile = true, ovulation = true),
+        ) + (3L..6L).associate { monday.plusDays(it) to info(CyclePhase.LUTEAL, 13 + it.toInt()) }
+        assertEquals(
+            "Monday to Wednesday were the end of your follicular phase, in the fertile window, with estimated ovulation " +
+                "on Wednesday. Thursday to Sunday were luteal.",
+            BodyWords.cycleLine(cycle),
+        )
     }
 
     // Mood groups and words

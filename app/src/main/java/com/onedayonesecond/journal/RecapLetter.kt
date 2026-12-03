@@ -69,7 +69,16 @@ data class RecapLetter(
     val previousStats: PeriodStats? = null,
     /** Whether anything was kept or written before this period, which tells a first week from a gap. */
     val hadEarlier: Boolean = false,
+    /** What each topic, activity and person row was about. Empty in letters written before rows had summaries. */
+    val itemSummaries: List<ItemSummary> = emptyList(),
+    /** Good and harder days. Null in letters written before them. */
+    val moodDrivers: MoodDrivers? = null,
 ) {
+
+    /** The summary of a row, or null. */
+    fun summaryOf(kind: String, name: String): String? =
+        itemSummaries.firstOrNull { it.kind == kind && it.name.equals(name, ignoreCase = true) }?.text
+
 
     fun encode(): String = JSONObject()
         .put("howYouFelt", JSONObject().put("text", howYouFelt).put("days", dates(howYouFeltDays)))
@@ -90,6 +99,8 @@ data class RecapLetter(
         .put("stats", stats.toJson())
         .put("previousStats", previousStats?.toJson() ?: JSONObject.NULL)
         .put("hadEarlier", hadEarlier)
+        .put("itemSummaries", RecapExtrasRules.encodeSummaries(itemSummaries))
+        .put("moodDrivers", moodDrivers?.encode() ?: JSONObject.NULL)
         .toString()
 
     companion object {
@@ -134,6 +145,8 @@ data class RecapLetter(
                 stats = root.optJSONObject("stats")?.let(::stats) ?: PeriodStats(0, 0, 0, null),
                 previousStats = root.optJSONObject("previousStats")?.let(::stats),
                 hadEarlier = root.optBoolean("hadEarlier"),
+                itemSummaries = RecapExtrasRules.decodeSummaries(root.optJSONArray("itemSummaries")),
+                moodDrivers = MoodDrivers.decode(root.optJSONObject("moodDrivers")),
             )
         }
 

@@ -1,5 +1,9 @@
 package com.onedayonesecond.ui.recaps
 
+import com.onedayonesecond.journal.TopicRules
+import com.onedayonesecond.work.JournalWork
+import kotlinx.coroutines.flow.flowOf
+
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
@@ -93,6 +97,8 @@ data class RecapUiState(
     val tagging: EntryTagger.Progress? = null,
     /** "Workout next to your mood": the icons on the week's frames. */
     val workoutIcons: Boolean = false,
+    /** A month's themes that came up on 3 or more days and aren't tracked yet: the suggestion card. */
+    val suggestions: List<TopicRules.Suggestion> = emptyList(),
 )
 
 /** "Your body" and what it is compared with. */
@@ -175,11 +181,38 @@ class RecapViewModel(
     private fun dates(start: LocalDate, end: LocalDate): List<LocalDate> =
         generateSequence(start) { it.plusDays(1) }.takeWhile { !it.isAfter(end) }.toList()
 
+    private data class Extras(
+        val soFar: com.onedayonesecond.data.SoFarSummary?,
+        val tagging: EntryTagger.Progress,
+        val icons: Boolean,
+        val suggestions: List<TopicRules.Suggestion>,
+    )
+
+    /** Only a finished month offers to track a theme. */
+    private val suggestions: Flow<List<TopicRules.Suggestion>> =
+        if (period !is RecapPeriod.Month || inProgress) {
+            flowOf(emptyList())
+        } else {
+            combine(
+                container.journal.observeEntriesBetween(period.start, period.end),
+                container.journal.observeTagsBetween(period.start, period.end),
+                container.topics.observeTracked(),
+                container.topics.observeDecisions(),
+            ) { entries, tags, tracked, decisions ->
+                TopicRules.suggestions(
+                    TopicRules.themeDays(entries, tags),
+                    tracked.map { it.name },
+                    decisions.filter { it.periodKey == period.key },
+                ).take(1)
+            }.flowOn(Dispatchers.Default)
+        }
+
     private val extras = combine(
         container.summarySoFar.observe(period),
         container.entryTagger.progress(),
         container.journalPrefs.workoutIcon,
-    ) { soFar, tagging, icons -> Triple(soFar, tagging, icons) }
+        suggestions,
+    ) { soFar, tagging, icons, suggestions -> Extras(soFar, tagging, icons, suggestions) }
 
     private val writingState = combine(
         container.recapGenerator.writing,
@@ -199,7 +232,8 @@ class RecapViewModel(
         container.observePatterns(period, today),
         bodyInputs,
         extras,
-    ) { days, (recap, writingTriple, name), patterns, (body, bodyData), (soFar, tagging, icons) ->
+    ) { days, (recap, writingTriple, name), patterns, (body, bodyData), extras ->
+        val (soFar, tagging, icons, suggestions) = extras
         val (writing, rewriteFailure, failure) = writingTriple
         val isWriting = period.key in writing
         val status = when {
@@ -241,6 +275,7 @@ class RecapViewModel(
             tagging = tagging.takeIf { container.entryTagger.isConfigured },
             workoutIcons = icons,
             today = today,
+            suggestions = suggestions,
         )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), RecapUiState(period))
 
@@ -271,20 +306,32 @@ class RecapViewModel(
         }
     }
 
+    /** "Track it" on the suggestion card: tracks the theme from now on. */
+    fun trackSuggestion(s: TopicRules.Suggestion) {
+        container.appScope.launch {
+            container.topics.trackSuggestion(s, period.key, LocalDate.now())
+            JournalWork.tagWhenOnline(container.appContext)
+        }
+    }
+
+    /** "Not now": hidden until it comes up on 3 more days. */
+    fun dismissSuggestion(s: TopicRules.Suggestion) {
+        container.appScope.launch { container.topics.dismissSuggestion(s, period.key) }
+    }
+
     fun dismissRewriteFailure() = container.recapGenerator.dismissRewriteFailure(period.key)
 
     private fun reason(outcome: RecapGenerator.Outcome): String = when (outcome) {
         RecapGenerator.Outcome.Offline ->
-            "Your phone is offline, so a new version couldn't be written. The letter below hasn't changed."
+            "You're offline. The letter is unchanged."
         RecapGenerator.Outcome.NotSetUp ->
-            "The AI service isn't set up in this build of the app. The letter below hasn't changed."
+            "Letters aren't set up in this build."
         is RecapGenerator.Outcome.NotEnough -> {
             val days = "${outcome.daysWithEntries} day${if (outcome.daysWithEntries == 1) " has" else "s have"}"
-            "Only $days entries now, and a letter needs ${RecapRules.MIN_DAYS_WITH_ENTRIES} or more. " +
-                "The letter below hasn't changed."
+            "Only $days entries now; a letter needs ${RecapRules.MIN_DAYS_WITH_ENTRIES}."
         }
         is RecapGenerator.Outcome.Failed ->
-            "The server had a problem writing a new version. The letter below hasn't changed."
+            "Couldn't write a new version. The letter is unchanged."
         RecapGenerator.Outcome.Written -> ""
     }
 

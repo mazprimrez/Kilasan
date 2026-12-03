@@ -40,10 +40,20 @@ object MoodWords {
     }
 }
 
-enum class ActivitySource { HEALTH_CONNECT, WRITING, BOTH }
 
-/** An activity and the days it came up on in the period. */
-data class ActivityCount(val name: String, val kind: ActivityKind, val days: Int, val source: ActivitySource)
+/**
+ * An activity and the days it came up on in the period. [minutes] is its total time,
+ * known only from Health Connect; null when no day of it says. Where it came from is
+ * not kept here: movement has one look, whatever its source.
+ */
+data class ActivityCount(
+    val name: String,
+    val kind: ActivityKind,
+    val dates: List<LocalDate>,
+    val minutes: Int? = null,
+) {
+    val days: Int get() = dates.size
+}
 
 /** The rows of a cycle chart. [FERTILE] sits inside [FOLLICULAR], drawn indented. */
 enum class PhaseRow(val label: String) {
@@ -159,23 +169,33 @@ object BodyPatterns {
         )
     }
 
+    /**
+     * Each activity and its days. Two names of one kind are one activity ("Gym" in the
+     * writing and Health Connect's "Strength training"); "other" activities keep their
+     * own names. Shown under the name used most, Health Connect's on a tie. A day counts
+     * once per activity.
+     */
     fun activities(days: Collection<MovedDay>): List<ActivityCount> =
-        days.flatMap { day -> day.activities.distinctBy { it.name.lowercase() }.map { day.date to it } }
-            .groupBy { it.second.name.lowercase() }
+        days.flatMap { day -> day.activities.distinctBy { key(it) }.map { day.date to it } }
+            .groupBy { key(it.second) }
             .map { (_, uses) ->
-                val sources = uses.map { it.second.source }.toSet()
+                val known = uses.mapNotNull { it.second.minutes }
+                val name = uses.groupBy { it.second.name }.entries
+                    .sortedWith(
+                        compareByDescending<Map.Entry<String, List<Pair<LocalDate, Activity>>>> { it.value.size }
+                            .thenByDescending { e -> e.value.any { it.second.source == MoveSource.HEALTH_CONNECT } }
+                            .thenBy { it.key },
+                    ).first().key
                 ActivityCount(
-                    name = uses.groupingBy { it.second.name }.eachCount().maxBy { it.value }.key,
+                    name = name,
                     kind = uses.first().second.kind,
-                    days = uses.map { it.first }.distinct().size,
-                    source = when {
-                        sources.size > 1 -> ActivitySource.BOTH
-                        MoveSource.HEALTH_CONNECT in sources -> ActivitySource.HEALTH_CONNECT
-                        else -> ActivitySource.WRITING
-                    },
+                    dates = uses.map { it.first }.distinct().sorted(),
+                    minutes = if (known.isEmpty()) null else known.sum(),
                 )
             }
             .sortedWith(compareByDescending<ActivityCount> { it.days }.thenBy { it.name.lowercase() })
+
+    private fun key(a: Activity): String = if (a.kind == ActivityKind.OTHER) "other:${a.name.lowercase()}" else a.kind.name
 
     /** Mood, movement and calories per phase, over the days in [cycle]. */
     fun phases(
