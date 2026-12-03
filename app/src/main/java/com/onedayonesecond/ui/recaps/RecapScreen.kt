@@ -93,7 +93,9 @@ import com.onedayonesecond.journal.Patterns
 import com.onedayonesecond.journal.PatternsLabels
 import com.onedayonesecond.journal.PatternsWords
 import com.onedayonesecond.journal.RecapLabels
+import com.onedayonesecond.journal.RecapLetter
 import com.onedayonesecond.journal.RecapPeriod
+import com.onedayonesecond.journal.TopicRules
 import com.onedayonesecond.journal.RecapRules
 import com.onedayonesecond.ui.common.CLIP_ASPECT
 import com.onedayonesecond.ui.common.ClipStill
@@ -133,6 +135,7 @@ fun RecapScreen(
     onWrite: (LocalDate) -> Unit,
     onOpenSettings: () -> Unit,
     onOpenCycle: () -> Unit,
+    onOpenTopics: () -> Unit = {},
     viewModel: RecapViewModel = viewModel(factory = RecapViewModel.Factory),
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
@@ -142,7 +145,7 @@ fun RecapScreen(
     var menuOpen by remember { mutableStateOf(false) }
     var confirmingRewrite by remember { mutableStateOf(false) }
     val clips = remember(state.clips) { state.clips.values.sortedBy { it.date } }
-    val links = RecapLinks(onOpenRecap, onOpenDay, onOpenSettings, onOpenPixels, onOpenCycle, play = { playing = true })
+    val links = RecapLinks(onOpenRecap, onOpenDay, onOpenSettings, onOpenPixels, onOpenCycle, play = { playing = true }, topics = onOpenTopics)
 
     Column(Modifier.fillMaxSize()) {
         BackBar(onBack, backLabel = "Back to recaps", title = "Recap") {
@@ -312,34 +315,12 @@ private fun Finished(
         ) { BodyText(letter.summary) }
     }
 
-    // 3–7. Mood, topics, mood and topics, your body, then people, when, places and words.
-    when (period) {
-        is RecapPeriod.Week -> {
-            WeekMood(state, p, links)
-            YourBody(state, letter, links)
-            WhenYouWrite(p)
-            // 8. Since last week.
-            SinceLastWeek(state, p)
-        }
-        is RecapPeriod.Month -> {
-            MonthMood(p)
-            MonthTopics(p, links)
-            MoodAndTopics(p)
-            YourBody(state, letter, links)
-            People(state, p, links)
-            WhenYouWrite(p)
-            PlacesAndWords(p)
-        }
-        is RecapPeriod.Year -> {
-            YearMood(p, links)
-            YearTopics(p)
-            MoodAndTopics(p)
-            YourBody(state, letter, links)
-            People(state, p, links)
-            WhenYouWrite(p)
-            PlacesAndWords(p)
-        }
-    }
+    // 3–7. Mood, topics with their mood, your body, then people, when, places and words.
+    PeriodSections(
+        state, p, letter, links,
+        onTrack = { s -> viewModel.trackSuggestion(s); links.topics() },
+        onNotNow = viewModel::dismissSuggestion,
+    )
 
     // 9. The letter, or why there is none.
     Column(Modifier.fillMaxWidth().hairlineAbove().padding(top = 8.dp)) {
@@ -361,6 +342,44 @@ private fun Finished(
 
     // 10. One footer.
     RecapFooter(period)
+}
+
+/** A finished period's sections, between the summary and the letter. Its own function so tests can render it. */
+@Composable
+internal fun PeriodSections(
+    state: RecapUiState,
+    p: Patterns,
+    letter: RecapLetter?,
+    links: RecapLinks,
+    onTrack: (TopicRules.Suggestion) -> Unit = {},
+    onNotNow: (TopicRules.Suggestion) -> Unit = {},
+) {
+    when (state.period) {
+        is RecapPeriod.Week -> {
+            WeekGrid(state, p, letter, links)
+            WeekMood(p, letter)
+            WhenYouWrite(p)
+            // 8. Since last week.
+            SinceLastWeek(state, p)
+        }
+        is RecapPeriod.Month -> {
+            MonthMood(p, letter)
+            MonthTopics(state, p, letter, links, onTrack, onNotNow)
+            YourBody(state, letter, links)
+            People(state, p, letter, links)
+            WhenYouWrite(p)
+            PlacesAndWords(p)
+        }
+        is RecapPeriod.Year -> {
+            YearMood(p, letter, links)
+            YearTopics(p)
+            YearMoodAndTopics(p, letter)
+            YourBody(state, letter, links)
+            People(state, p, letter, links)
+            WhenYouWrite(p)
+            PlacesAndWords(p)
+        }
+    }
 }
 
 /** "Write this recap again": says what will be replaced. Cancel has the focus, so nothing is replaced by accident. */

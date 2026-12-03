@@ -218,14 +218,22 @@ ends ", so far".
    "You, on 12 October ›" (one day) or "You, this week" (several).
 2. "… in short", label "Summary · what happened, in order.": the letter's summary.
 3. The counted sections:
-   - **Week**: *Your week* (7 frames head 7 columns, Topics and People rows with a
-     Rose dot on each day; the activity icon on a frame when that switch is on, from
-     Health Connect or else the writing),
-     *Your body*, *When*, *Since last week*.
-   - **Month**: *Mood by weekday*, *Topics*, *Mood and topics*, *Your body*,
-     *People*, *When*, *Places*, *Words*.
-   - **Year**: *Mood by month*, *Topics × months*, *Mood and topics*, *Your body*,
-     *People × months*, *When*, *Places*, *Words*.
+   - **Week**: *Your week* (7 frames head 7 columns; Topics and People rows with a
+     Rose dot on each day; then a *Your body* group: Moved (activity icons, stacked),
+     Active kcal (mono 11 sp) and Cycle day (a 24 dp circle; fertile = pale fill and
+     a 1 dp border, ovulation = a 2 dp Rose border); no Mood row. Under the grid the
+     cycle legend, the body sentences, the cycle sentence (it names the same days as
+     the cells) and "See your cycle and mood ›"). There is no separate Your body
+     section on a week. Then *Mood* with the good and harder days block, *When*,
+     *Since last week*.
+   - **Month**: *Mood by weekday* (with the good and harder days block), *Topics*
+     (topics and their mood in one RecapRow list, sub-line "↑ +3 vs 1–16 Oct"; the
+     suggestion card under it), *Your body*, *People* (RecapRows, sub-line "Sundays" /
+     "Weekdays"), *When*, *Places*, *Words*.
+   - **Year**: *Mood by month* (with the good and harder days block), *Topics ×
+     months*, *Mood and topics* (RecapRows; the heat grid opens under each), *Your
+     body*, *People* (RecapRows, sub-line "Every month" / "Since September" / "Most
+     months"), *When*, *Places*, *Words*.
 4. The letter: "A note for you", label "Letter · written from your own entries.",
    "Dear Eza," and one paragraph, then "Something to try next week / in November /
    in 2027" (1–2 bullets). If there is no letter, why (not enough days, offline,
@@ -276,26 +284,64 @@ section's name in Rose and what it counts in Muted ("**Your body** · how you mo
 active calories and your cycle, next to your mood."), the chart, one plain sentence
 (14 sp Ink), sometimes a footnote (12 sp Muted).
 
-- *Topics* (month: rows with "7 days", a bar, "↑ 3 more than 1–16 Oct" and a
-  chevron that opens weekday columns and day chips; year: a numbered heat grid by
-  month), *People* (strips or a grid, then "Turn off in Settings"), *Mood by
+- *Topics* (month: RecapRows that open to the letter's summary, then weekday columns
+  and day chips; year: a numbered heat grid by month), *People* (RecapRows that open
+  to a strip or a month grid, then "Turn off in Settings"), *Mood by
   weekday* / *Mood by month* (tinted tiles: face, word, day count), *When* (Morning
   05–11, Afternoon 11–17, Evening 17–22, Late night 22–05; the year shows Jan–Jun
   and Jul–Nov bars), *Places* (full place name, days, average mood), *Words* (chips;
   English and Indonesian stop words left out).
-- **Your body**: "Health Connect first; your writing fills in days and activities it
-  missed." Then *Days you moved* (month: a strip of every day, filled Rose = Health
-  Connect, dashed = only in your writing, empty = didn't move, ticks 01 16 31; a
-  sentence "You moved on 16 days, all from Health Connect."; a MoodTrack of days
-  moved against other days), *How you moved* (one bar per activity with its line
-  icon and day count), *Active calories* (MoodTrack of Over 350 / 150–350 / Under
-  150 kcal days), *Your cycle* (only with "Cycle in your recap" on: a MoodTrack of
-  Period, Follicular, Fertile window and Luteal with the cycle days each covered,
-  the sentence, the footnote "Phases are estimated from your periods and counted on
-  days with a mood. The fertile window sits inside the follicular days." and "See
-  your cycle and mood ›"). The week shows the same as a small table with one line
-  per finding. Without Health Connect or anything moved, the section says so in one
-  line. No sleep anywhere.
+- **Your body** (month and year; a week has it in the grid): one coverage line
+  ("From Health Connect and your writing together. A day counts once, however many
+  activities it had." / "Movement comes from your writing…" / "Movement from your
+  writing all month, plus Health Connect from 9 November…"). Movement has one look,
+  wherever it came from: Rose, never dashed or Muted for the writing, legends
+  "Moved" / "Didn't move", and no source in any label or sentence. Then *Days you
+  moved* (month: a strip of every day, solid Rose = moved, pale = didn't, ticks 01 16
+  31, and "You moved on 9 of 16 days, most often strength training."; year: one row
+  per month with a bar in #E58AAB, the busiest month in Rose, the days, and that
+  month's mood face under "Mood", read as "Aug: moved on 5 days, mood great"), *How
+  you moved* (a RecapRow list: on a month "Days you moved" and "Other days" ("7 with
+  a mood"), then "By activity" and one row per activity with its Rose icon and total
+  time; on a year the activities only; under it, when one day had two activities:
+  "On the 14th you did gym and walking: both activities count, and the day counts
+  once in Days you moved."), *Active calories* (MoodTrack of Over 350 / 150–350 /
+  Under 150 kcal days), *Your cycle* (only with "Cycle in your recap" on: a MoodTrack
+  of Period, Follicular, Fertile window and Luteal with the cycle days each covered,
+  the sentence, the footnote and "See your cycle and mood ›"). Activity time is from
+  Health Connect minutes only. No sleep anywhere.
+
+**RecapRow** (`ui/recaps/RecapRow.kt`; topics, activities and people on every page):
+a label column (132 dp, 148 dp for activities) with the name on one line and a Muted
+sub-line under it, the MoodTrack cell, and the days in a 36 dp column (mono 16 sp,
+header "Days" 11 sp 600 Muted over the faces). Fewer than 2 days with a mood: "Too
+few days to show" in place of the track. A row with the letter's summary or a detail
+starts collapsed; the whole row is one button with a 16 dp chevron after the
+sub-line and Expanded / Collapsed for TalkBack. Opening shows the summary (13 sp, 18
+line height, Muted, 12 dp below) and then the detail; rows open independently and
+stay open while the recap is open. Aggregate rows (Days you moved, Other days) and
+rows with nothing to show never open and have no chevron. Old letters without
+summaries open to the detail only. TalkBack reads one sentence: "Work: 7 days, 3
+more than 1–16 October, average mood below your usual". Under each list, one note:
+what the line, the dots and the number mean, then the list's rule ("A topic counts
+once a day, however many entries mention it." / "A person counts once a day…" / "An
+activity counts once a day…").
+
+**Once a day**: every row counts days, not entries or workouts. Two entries about
+work on Monday are one day of Work; a gym session and a walk on the 14th are one
+day in Days you moved and one day each under By activity.
+
+**Good and harder days** (`MoodDriversBlock`, under Mood by weekday / by month and
+the week's Mood): "What your good days had" (good and great) and "What your harder
+days had" (bad and rough), up to 3 bullets each with a filled Rose (good) or hollow
+Muted (harder) dot, and the footer "From what you wrote on those days, and Health
+Connect." The bullets are written once with the letter (`moodDrivers`) and never
+again when the recap is opened. The phone keeps a bullet only when it counts it
+again itself (from the rows, movement and phases) to the same number, it holds on
+at least half that side's days and never fewer than 2, it has no number but its
+count and the side's days, and it says "came with", never "because", "made you",
+"lifted", "boosted", "led to", "thanks to" or "helped". Fewer than 2 days on a side:
+"Not enough good days to compare yet." Phases only with "Use your cycle in letters".
 
 **MoodTrack** (Mood and topics, Your body, the Cycle screen): one row per group,
 sorted from lightest to heaviest (phases keep cycle order). Left: the name, then
@@ -328,7 +374,7 @@ Honesty rules (all in the calculators, all unit-tested):
   above/below compares averages rounded to tenths. Never "mostly".
 - Nothing that rests on fewer than 2 days is shown: a topic, person, word, place,
   activity, calorie group or phase needs 2 days (2 with a mood for its mood),
-  otherwise "Too few" (dashed circle) or the row is left out.
+  otherwise "Too few days to show" or the row is left out.
 - Health Connect numbers are shown as read; nothing is estimated from steps or
   calories. Phases are estimates and say so; a cycle still going is not counted.
 - Wherever a mood sits beside something else, the page says the same day isn't
@@ -430,6 +476,18 @@ each row with its icon in a tinted circle:
   15 recaps". While it runs: "7 of 15 written", a progress line and Stop (keeps what
   is written); the same with Stop in a notification. Its row in Settings shows the
   progress while it runs.
+  "Topics to track" ("6 topics · 2 suggestions to review") opens its page: an intro,
+  *Suggested from your writing* (up to 3 themes that came up on 3 or more days this
+  month, each with a quote and Track it / Not now; Not now hides one until it comes
+  up on 3 more days), *You track 6* (each topic with "4 days in November" or "Not
+  this month" and a 48 dp Stop tracking ×, with Undo), and *Add a topic* (a field
+  and Add; "Gym, runs and freediving don't need a topic: they show under Your
+  body."). The list starts from the topics already tagged on 2 or more days in the
+  last 90 days (at most 8), or a default list with no history. The tagger only uses
+  tracked names; anything else it notices comes back as a theme with a quote, which
+  is where suggestions come from. Movement is never a topic or a suggestion. Adding
+  or tracking a topic tags this week and month again; older recaps keep their tags.
+  Tracked topics live only on this phone and are not in the Drive backup.
   "Show people in Recap" switch ("Names you mention, counted by day. Only on this
   phone"; on by default; off hides People sections and names in Words). "Tags for
   your recaps": "All 25 entries are tagged", or

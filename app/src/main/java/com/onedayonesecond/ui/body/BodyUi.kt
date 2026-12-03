@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -23,7 +24,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -35,7 +35,6 @@ import com.onedayonesecond.journal.Activity
 import com.onedayonesecond.journal.ActivityKind
 import com.onedayonesecond.journal.MoodAverage
 import com.onedayonesecond.journal.MoodWords
-import com.onedayonesecond.journal.MoveSource
 import com.onedayonesecond.journal.MovedDay
 import com.onedayonesecond.journal.WorkoutIcon
 import com.onedayonesecond.ui.theme.AppType
@@ -56,84 +55,47 @@ fun WorkoutIcon.vector(): ImageVector = when (this) {
 
 fun ActivityKind.vector(): ImageVector = icon.vector()
 
-/** What a screen reader hears for a day's movement: "Moved: swimming, 60 minutes, from Health Connect". */
+/** What a screen reader hears for a day's movement: "Moved: swimming, 60 minutes". */
 fun movedDescription(day: MovedDay): String = activityDescription(day.main)
 
 fun activityDescription(a: Activity): String {
     val minutes = a.minutes?.let { ", $it minutes" }.orEmpty()
-    val source = if (a.source == MoveSource.HEALTH_CONNECT) "from Health Connect" else "from your writing"
-    return "Moved: ${a.name.lowercase()}$minutes, $source"
+    return "Moved: ${a.name.lowercase()}$minutes"
 }
 
 /**
- * An activity's icon in its source's look: Rose for Health Connect, Muted Plum inside a
- * dashed ring for one known only from the writing.
+ * An activity's line icon in Rose: movement has one look, whatever its source. The
+ * glyph is three quarters of [size] ([size] 24 dp holds an 18 dp icon).
  */
 @Composable
-fun ActivityIcon(kind: ActivityKind, source: MoveSource, size: Dp = 20.dp, modifier: Modifier = Modifier) {
-    val fromWriting = source == MoveSource.WRITING
-    Box(
-        modifier
-            .size(size)
-            .then(
-                if (fromWriting) {
-                    Modifier.drawBehind {
-                        drawCircle(
-                            Palette.Muted,
-                            radius = this.size.minDimension / 2 - 0.5.dp.toPx(),
-                            style = Stroke(1.dp.toPx(), pathEffect = PathEffect.dashPathEffect(floatArrayOf(2.dp.toPx(), 2.dp.toPx()))),
-                        )
-                    }
-                } else {
-                    Modifier
-                },
-            ),
-        contentAlignment = Alignment.Center,
-    ) {
-        Icon(
-            kind.vector(),
-            contentDescription = null,
-            tint = if (fromWriting) Palette.Muted else Palette.Rose,
-            modifier = Modifier.size(if (fromWriting) size * 0.62f else size),
-        )
+fun ActivityIcon(kind: ActivityKind, size: Dp = 24.dp, modifier: Modifier = Modifier) {
+    Box(modifier.size(size), contentAlignment = Alignment.Center) {
+        Icon(kind.vector(), contentDescription = null, tint = Palette.Rose, modifier = Modifier.size(size * 0.75f))
     }
 }
 
-/** A small square in a source's look: filled Rose, dashed Muted Plum, or an empty hairline. */
-enum class SourceLook { HEALTH_CONNECT, WRITING, NONE }
-
+/** A day cell: solid Rose when the user moved, pale when not. */
 @Composable
-fun SourceSquare(look: SourceLook, modifier: Modifier = Modifier, size: Dp = 10.dp) {
+fun MovedSquare(moved: Boolean, modifier: Modifier = Modifier, size: Dp = 10.dp) {
     Box(
         modifier.size(size).drawBehind {
-            val r = CornerRadius(2.dp.toPx())
-            when (look) {
-                SourceLook.HEALTH_CONNECT -> drawRoundRect(Palette.Rose, cornerRadius = r)
-                SourceLook.WRITING -> drawRoundRect(
-                    Palette.Muted,
-                    topLeft = Offset(0.5.dp.toPx(), 0.5.dp.toPx()),
-                    size = androidx.compose.ui.geometry.Size(this.size.width - 1.dp.toPx(), this.size.height - 1.dp.toPx()),
-                    cornerRadius = r,
-                    style = Stroke(1.dp.toPx(), pathEffect = PathEffect.dashPathEffect(floatArrayOf(2.dp.toPx(), 2.dp.toPx()))),
-                )
-                SourceLook.NONE -> drawRoundRect(Palette.Hairline, cornerRadius = r)
-            }
+            drawRoundRect(if (moved) Palette.Rose else Palette.Hairline, cornerRadius = CornerRadius(2.dp.toPx()))
         },
     )
 }
 
-/** "■ From Health Connect  ⬚ Only in your writing", and whatever else a chart needs. */
+/** "■ Moved  ■ Didn't move". */
 @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
-fun Legend(items: List<Pair<SourceLook, String>>, modifier: Modifier = Modifier) {
+fun MovedLegend(modifier: Modifier = Modifier) {
     androidx.compose.foundation.layout.FlowRow(
-        modifier.padding(top = 12.dp),
+        modifier.padding(top = 12.dp).clearAndSetSemantics { },
         horizontalArrangement = Arrangement.spacedBy(16.dp),
         verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
-        items.forEach { (look, label) ->
+        listOf(true to "Moved", false to "Didn't move").forEach { (moved, label) ->
             Row(verticalAlignment = Alignment.CenterVertically) {
-                SourceSquare(look)
+                MovedSquare(moved)
                 Text(label, style = AppType.Small, color = Palette.Muted, modifier = Modifier.padding(start = 6.dp))
             }
         }
@@ -158,22 +120,10 @@ data class TrackRow(
 fun MoodTrack(rows: List<TrackRow>, usual: MoodAverage, modifier: Modifier = Modifier) {
     val labelWidth = 112.dp
     val gap = 12.dp
-    val inset = 9.dp
-    fun fraction(score: Double) = ((score - 1) / 4).toFloat().coerceIn(0f, 1f)
     Column(modifier) {
         Row(Modifier.padding(bottom = 8.dp).clearAndSetSemantics { }) {
             Spacer(Modifier.width(labelWidth + gap))
-            BoxWithConstraints(Modifier.weight(1f).height(20.dp)) {
-                val track = maxWidth - inset * 2
-                Mood.entries.forEach { mood ->
-                    MoodFace(
-                        mood,
-                        size = 18.dp,
-                        color = Palette.Muted,
-                        modifier = Modifier.offset(x = inset + track * fraction(mood.score.toDouble()) - 9.dp),
-                    )
-                }
-            }
+            MoodAxisFaces(Modifier.weight(1f))
         }
         rows.forEach { row ->
             val sub = MoodWords.subLine(row.days, row.average, usual).let { line -> row.detail?.let { "$it · $line" } ?: line }
@@ -195,45 +145,80 @@ fun MoodTrack(rows: List<TrackRow>, usual: MoodAverage, modifier: Modifier = Mod
                     Text(sub, style = AppType.Small, color = Palette.Muted)
                 }
                 Spacer(Modifier.width(gap))
-                if (row.average == null) {
-                    Box(Modifier.weight(1f).fillMaxHeight(), contentAlignment = Alignment.CenterStart) {
-                        Text("Too few days to show", style = AppType.Small, color = Palette.Muted, modifier = Modifier.padding(start = inset))
-                    }
-                } else {
-                    val average = row.average
-                    Canvas(Modifier.weight(1f).fillMaxHeight()) {
-                        val left = inset.toPx()
-                        val width = size.width - left * 2
-                        val mid = size.height / 2
-                        val usualX = left + width * fraction(usual.average)
-                        val dotX = left + width * fraction(average.average)
-                        val above = average.average > usual.average
-                        drawLine(Palette.Hairline, Offset(left, mid), Offset(left + width, mid), 2.dp.toPx())
-                        drawLine(Palette.Ink, Offset(usualX, 0f), Offset(usualX, size.height), 1.dp.toPx())
-                        drawLine(if (above) Palette.Rose else Palette.Muted, Offset(usualX, mid), Offset(dotX, mid), 2.dp.toPx())
-                        if (above) {
-                            drawCircle(Palette.Rose, 7.dp.toPx(), Offset(dotX, mid))
-                        } else {
-                            drawCircle(Palette.Paper, 7.dp.toPx(), Offset(dotX, mid))
-                            drawCircle(Palette.Muted, 6.25.dp.toPx(), Offset(dotX, mid), style = Stroke(1.5.dp.toPx()))
-                        }
-                    }
-                }
+                MoodTrackCell(row.average, usual, Modifier.weight(1f).fillMaxHeight())
             }
         }
         Row(Modifier.clearAndSetSemantics { }) {
             Spacer(Modifier.width(labelWidth + gap))
-            BoxWithConstraints(Modifier.weight(1f)) {
-                val track = maxWidth - inset * 2
-                val x = inset + track * fraction(usual.average)
-                Box(Modifier.offset(x = x - 0.5.dp).width(1.dp).height(10.dp).drawBehind { drawRect(Palette.Ink) })
-                Text(
-                    "usual: ${usual.mood.label.lowercase()}",
-                    style = AppType.Small,
-                    color = Palette.Muted,
-                    modifier = Modifier.padding(top = 12.dp).offset(x = (x - 36.dp).coerceIn(0.dp, maxWidth - 88.dp)),
-                )
-            }
+            UsualMarker(usual, Modifier.weight(1f))
         }
+    }
+}
+
+/** The track's horizontal inset, so the faces and dots at either end aren't clipped. */
+private val TrackInset = 9.dp
+
+private fun trackFraction(score: Double) = ((score - 1) / 4).toFloat().coerceIn(0f, 1f)
+
+/** The five muted faces that are a mood track's axis, rough on the left. */
+@Composable
+fun MoodAxisFaces(modifier: Modifier = Modifier) {
+    BoxWithConstraints(modifier.height(20.dp).clearAndSetSemantics { }) {
+        val track = maxWidth - TrackInset * 2
+        Mood.entries.forEach { mood ->
+            MoodFace(
+                mood,
+                size = 18.dp,
+                color = Palette.Muted,
+                modifier = Modifier.offset(x = TrackInset + track * trackFraction(mood.score.toDouble()) - 9.dp),
+            )
+        }
+    }
+}
+
+/**
+ * One row's track: a rule at the usual mood and a line to a dot at [average], filled
+ * Rose above the usual, hollow Muted below. Null [average]: "Too few days to show".
+ */
+@Composable
+fun MoodTrackCell(average: MoodAverage?, usual: MoodAverage, modifier: Modifier = Modifier) {
+    if (average == null) {
+        Box(modifier, contentAlignment = Alignment.CenterStart) {
+            Text("Too few days to show", style = AppType.Small, color = Palette.Muted, modifier = Modifier.padding(start = TrackInset))
+        }
+        return
+    }
+    Canvas(modifier.heightIn(min = 24.dp)) {
+        val left = TrackInset.toPx()
+        val width = size.width - left * 2
+        val mid = size.height / 2
+        val usualX = left + width * trackFraction(usual.average)
+        val dotX = left + width * trackFraction(average.average)
+        val above = average.average > usual.average
+        drawLine(Palette.Hairline, Offset(left, mid), Offset(left + width, mid), 2.dp.toPx())
+        drawLine(Palette.Ink, Offset(usualX, 0f), Offset(usualX, size.height), 1.dp.toPx())
+        drawLine(if (above) Palette.Rose else Palette.Muted, Offset(usualX, mid), Offset(dotX, mid), 2.dp.toPx())
+        if (above) {
+            drawCircle(Palette.Rose, 7.dp.toPx(), Offset(dotX, mid))
+        } else {
+            drawCircle(Palette.Paper, 7.dp.toPx(), Offset(dotX, mid))
+            drawCircle(Palette.Muted, 6.25.dp.toPx(), Offset(dotX, mid), style = Stroke(1.5.dp.toPx()))
+        }
+    }
+}
+
+/** The tick and "usual: neutral" under a mood track. */
+@Composable
+fun UsualMarker(usual: MoodAverage, modifier: Modifier = Modifier) {
+    BoxWithConstraints(modifier.clearAndSetSemantics { }) {
+        val track = maxWidth - TrackInset * 2
+        val x = TrackInset + track * trackFraction(usual.average)
+        Box(Modifier.offset(x = x - 0.5.dp).width(1.dp).height(10.dp).drawBehind { drawRect(Palette.Ink) })
+        Text(
+            "usual: ${usual.mood.label.lowercase()}",
+            style = AppType.Small,
+            color = Palette.Muted,
+            modifier = Modifier.padding(top = 12.dp).offset(x = (x - 36.dp).coerceIn(0.dp, maxWidth - 88.dp)),
+        )
     }
 }

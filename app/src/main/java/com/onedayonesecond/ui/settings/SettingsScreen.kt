@@ -97,13 +97,16 @@ fun SettingsScreen(
     onTextSettings: () -> Unit,
     onBackup: () -> Unit,
     onRecapBackfill: () -> Unit,
+    onTopics: () -> Unit,
     onRecentlyDeleted: () -> Unit,
     onAbout: () -> Unit,
     compile: CompileViewModel,
     backup: BackupViewModel,
     viewModel: SettingsViewModel = viewModel(factory = SettingsViewModel.Factory),
+    topics: TopicsViewModel = viewModel(factory = TopicsViewModel.Factory),
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
+    val topicsState by topics.state.collectAsStateWithLifecycle()
     val reel by compile.state.collectAsStateWithLifecycle()
     val drive by backup.state.collectAsStateWithLifecycle()
     val context = LocalContext.current
@@ -171,6 +174,13 @@ fun SettingsScreen(
                         "For weeks and months that have no letter yet"
                     },
                     icon = LineIcons.Recaps,
+                    trailing = { Chevron() },
+                )
+                ActionRow(
+                    "Topics to track",
+                    onTopics,
+                    subtitle = if (topicsState.loaded) topicsState.summary else "What Recap sorts your entries into",
+                    icon = LineIcons.Bars,
                     trailing = { Chevron() },
                 )
                 SwitchRow(

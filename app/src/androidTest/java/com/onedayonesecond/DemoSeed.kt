@@ -21,6 +21,9 @@ import com.onedayonesecond.data.EntryType
 import com.onedayonesecond.data.Mood
 import com.onedayonesecond.data.Recap
 import com.onedayonesecond.journal.DatedNote
+import com.onedayonesecond.journal.DriverBullet
+import com.onedayonesecond.journal.ItemSummary
+import com.onedayonesecond.journal.MoodDrivers
 import com.onedayonesecond.journal.PeriodStats
 import com.onedayonesecond.journal.RecapLetter
 import com.onedayonesecond.journal.RecapThread
@@ -174,7 +177,8 @@ class DemoSeed {
                         text = text,
                     ),
                 )
-                tag(container, put)
+                // Three October days also mention the app on the side: a theme to suggest tracking.
+                tag(container, put, themes = if (i in setOf(0, 3, 6)) listOf(TagSet.Theme("Side projects", "the app on the side")) else emptyList())
                 container.journal.setMood(date, Mood.entries[(i * 3) % 5])
             }
 
@@ -216,6 +220,19 @@ class DemoSeed {
                     quoteDate = LocalDate.of(2026, 10, 12),
                     json = OCTOBER_LETTER.encode(),
                     createdAt = LocalDate.of(2026, 11, 1).atTime(0, 5).atZone(zone).toInstant().toEpochMilli(),
+                    schemaVersion = Recap.LAYOUT_V2,
+                ),
+            )
+
+            // 2026's letter, so the year can be seen finished once the emulator's clock is in 2027.
+            container.journal.saveRecap(
+                Recap(
+                    key = "year-2026",
+                    title = "The year you said yes to the stage",
+                    quote = "Satu-satu aja.",
+                    quoteDate = LocalDate.of(2026, 10, 12),
+                    json = YEAR_LETTER.encode(),
+                    createdAt = LocalDate.of(2027, 1, 1).atTime(0, 5).atZone(zone).toInstant().toEpochMilli(),
                     schemaVersion = Recap.LAYOUT_V2,
                 ),
             )
@@ -313,7 +330,7 @@ class DemoSeed {
     }
 
     /** The tags /tag would give this entry, stored against its words as they are. */
-    private suspend fun tag(container: AppContainer, entry: Entry) {
+    private suspend fun tag(container: AppContainer, entry: Entry, themes: List<TagSet.Theme> = emptyList()) {
         val text = entry.text ?: return
         val lower = text.lowercase()
         fun has(vararg words: String) = words.any { it in lower }
@@ -333,7 +350,7 @@ class DemoSeed {
             if (has("blog")) add("Writing")
         }
         val people = listOf("Raka", "Ibu", "Dinda").filter { it in text }
-        container.journal.setTags(entry.id, TagSet(topics, habits, people), TagHash.of(text)!!)
+        container.journal.setTags(entry.id, TagSet(topics, habits, people, themes), TagHash.of(text)!!)
     }
 
     private suspend fun put(container: AppContainer, day: Day) {
@@ -430,6 +447,20 @@ class DemoSeed {
             stats = PeriodStats(daysKept = 7, daysWritten = 7, words = 260, averageMood = 26.0 / 7),
             previousStats = PeriodStats(daysKept = 4, daysWritten = 4, words = 55, averageMood = 3.5),
             hadEarlier = true,
+            itemSummaries = listOf(
+                ItemSummary(ItemSummary.KIND_TOPIC, "Work", "Raka's checkout PR review and the checkout bug that came back in production."),
+                ItemSummary(ItemSummary.KIND_TOPIC, "Public speaking", "Slides for Tech Cantik, Dinda's rehearsal notes, and the talk on Saturday."),
+                ItemSummary(ItemSummary.KIND_PERSON, "Raka", "Asked for a review of the checkout PR, and asked again on Thursday."),
+            ),
+            moodDrivers = MoodDrivers(
+                good = listOf(
+                    DriverBullet("You moved on 3 of them", DriverBullet.KIND_MOVED, "", 3),
+                    DriverBullet("Public speaking came up on 2 of them", DriverBullet.KIND_TOPIC, "Public speaking", 2),
+                ),
+                harder = listOf(DriverBullet("Work came up on 2 of them", DriverBullet.KIND_TOPIC, "Work", 2)),
+                goodDays = 4,
+                harderDays = 2,
+            ),
         )
 
         val OCTOBER_LETTER = RecapLetter(
@@ -441,6 +472,24 @@ class DemoSeed {
             bodyFinding = "Days you moved sat a little above your usual",
             bodyLines = listOf("Strength mornings came on most Mondays and Thursdays; the fever week had none."),
             hadEarlier = true,
+            itemSummaries = listOf(
+                ItemSummary(ItemSummary.KIND_TOPIC, "Work", "Sprint planning, a pile-up in the inbox after the fever, and the client presentation."),
+                ItemSummary(ItemSummary.KIND_ACTIVITY, "Strength training", "Mostly Monday and Thursday mornings, none in the fever week."),
+            ),
+            moodDrivers = MoodDrivers(
+                good = listOf(DriverBullet("You moved on 2 of them", DriverBullet.KIND_MOVED, "", 2)),
+                harder = emptyList(),
+                goodDays = 4,
+                harderDays = 1,
+            ),
+        )
+
+        val YEAR_LETTER = OCTOBER_LETTER.copy(
+            summary = "The year turned in the autumn: sprints and a fever in October, then the Tech Cantik talk in November.",
+            itemSummaries = listOf(
+                ItemSummary(ItemSummary.KIND_TOPIC, "Work", "Sprints, a client presentation and Raka's reviews, most weeks from October on."),
+                ItemSummary(ItemSummary.KIND_PERSON, "Raka", "Code reviews, from October."),
+            ),
         )
 
         val OCTOBER = listOf(

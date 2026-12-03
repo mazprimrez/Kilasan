@@ -226,7 +226,10 @@ object PatternsWords {
             }
             else -> parts.mapIndexed { i, (tag, run) -> "${if (i == 0) tag.name else inline(tag.name)} $run" }.joinToString(", ")
         }
-        return Section(heading, "Your week · a dot means it came up that day. Tap a day to open it.")
+        return Section(
+            heading,
+            "Your week · topics, people and how you moved, day by day. A dot means it came up that day; tap a day to open it.",
+        )
     }
 
     /** The week's mood: where it was lowest and highest. Null with fewer than 2 days with a mood. */
@@ -259,6 +262,75 @@ object PatternsWords {
         val first = p.topics.firstOrNull()
         val sentence = first?.let { compare(it.name, it.count, it.previousDays, than(p)) }
         return Section(heading, "Topics · days each topic came up. Tap one to see its weekdays.", sentence)
+    }
+
+    /**
+     * Topics and their mood in one section: the finding across both counts and mood
+     * ("Work came up most; reading days felt lightest").
+     */
+    fun topicsWithMood(p: Patterns): Section {
+        val top = PatternsCalculator.tiedTop(p.topics) { it.count }
+        val above = p.moodAndTopics.firstOrNull { it.versusUsual == Versus.ABOVE }
+        val below = p.moodAndTopics.lastOrNull { it.versusUsual == Versus.BELOW }
+        val most = when (top.size) {
+            0 -> null
+            1 -> "${top[0].name} came up most"
+            else -> "${names(top.take(3).map { it.name })} came up most"
+        }
+        val mood = when {
+            above != null -> "${inline(above.name)} days felt lightest"
+            below != null -> "${inline(below.name)} days felt heaviest"
+            else -> null
+        }
+        val heading = when {
+            most != null && mood != null -> "$most; $mood"
+            most != null -> most
+            else -> "No topic came up twice yet"
+        }
+        return Section(
+            heading,
+            "Topics · days each topic came up and your mood on them. Tap one to see its weekdays.",
+            moodAndTopics(p).sentence,
+        )
+    }
+
+    /** A row's change against the same span before: "↑ +3 vs 1–16 Oct", "↓ −1 vs 1–16 Oct", "Same as 1–16 Oct", "Not in 1–16 Oct". */
+    fun versusSub(now: Int, before: Int, than: String): String = when {
+        before == 0 -> "Not in $than"
+        now > before -> "↑ +${now - before} vs $than"
+        now < before -> "↓ −${before - now} vs $than"
+        else -> "Same as $than"
+    }
+
+    /** When a person comes up in a month: "Sundays", "Weekdays", "Weekends", "Mostly Mondays", "Any day". */
+    fun whenTheyComeUp(days: List<LocalDate>): String {
+        if (days.isEmpty()) return ""
+        val weekdays = days.map { it.dayOfWeek }
+        val counts = weekdays.groupingBy { it }.eachCount()
+        val plural = { d: DayOfWeek -> PatternsLabels.weekday(d) + "s" }
+        return when {
+            counts.size == 1 -> plural(weekdays.first())
+            weekdays.all { it.value <= 5 } -> "Weekdays"
+            weekdays.all { it.value >= 6 } -> "Weekends"
+            else -> {
+                val top = counts.maxBy { it.value }
+                if (top.value * 2 >= days.size && counts.values.count { it == top.value } == 1) "Mostly ${plural(top.key)}" else "Any day"
+            }
+        }
+    }
+
+    /** When a person comes up in a year: "Every month", "Since September", "Most months", "3 months". */
+    fun monthsTheyComeUp(byMonth: List<Int>, lastMonth: Int): String {
+        val months = (1..lastMonth).filter { byMonth[it - 1] > 0 }
+        if (months.isEmpty()) return ""
+        val first = months.first()
+        return when {
+            months.size == lastMonth && lastMonth > 1 -> "Every month"
+            first > 1 && months.size == lastMonth - first + 1 && months.size >= 2 -> "Since ${PatternsLabels.monthName(first)}"
+            months.size * 2 > lastMonth -> "Most months"
+            months.size == 1 -> PatternsLabels.monthName(first)
+            else -> "${months.size} months"
+        }
     }
 
     /** Under a topic's bar: "3 more than 1–16 Oct", "1 fewer than 1–16 Oct", "Same as 1–16 Oct", "Not in 1–16 Oct". */

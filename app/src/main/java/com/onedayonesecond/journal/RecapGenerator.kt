@@ -161,6 +161,8 @@ class RecapGenerator(
         val previousStats = previousDays.takeIf { it.isNotEmpty() }?.let(PeriodStats::of)
         val moods = metas.mapNotNull { meta -> meta.mood?.let { meta.date to it } }.toMap()
         val body = bodyData?.summary(dates(period.start, period.end), moods, writing, today)?.takeIf { !it.isEmpty }
+        val cycleInLetters = bodyData?.switches?.cycleInLetters == true
+        val (rows, facts) = rowsAndFacts(period, today, entries, metas, body, cycleInLetters)
         val request = RecapRequest.build(
             period = period,
             entries = entries,
@@ -168,7 +170,9 @@ class RecapGenerator(
             previous = previousStats,
             name = prefs.name.first(),
             body = body,
-            cycleInLetters = bodyData?.switches?.cycleInLetters == true,
+            cycleInLetters = cycleInLetters,
+            rows = rows,
+            moods = moods,
         )
 
         val draft = try {
@@ -190,7 +194,12 @@ class RecapGenerator(
         val quote = JournalMath.writtenQuote(draft.quote, draft.quoteDate, draft.quoteDays, days)
             ?: JournalMath.fallbackQuote(days)?.let { (text, date) -> JournalMath.RecapQuote(text, date, listOf(date)) }
         val letter = withNumbers(draft.letter, period, days, previousStats, earliest())
-            .copy(quoteDays = quote?.days.orEmpty())
+            .copy(
+                quoteDays = quote?.days.orEmpty(),
+                // Only summaries of rows the recap shows, and only bullets the phone counts the same way.
+                itemSummaries = RecapExtrasRules.checkSummaries(draft.letter.itemSummaries, rows),
+                moodDrivers = RecapExtrasRules.check(draft.letter.moodDrivers, moods, facts),
+            )
         journal.replaceRecap(
             Recap(
                 key = period.key,
@@ -209,6 +218,47 @@ class RecapGenerator(
             ),
         )
         return Outcome.Written
+    }
+
+    /**
+     * The rows the recap shows (topics, activities, people, each with its days) and what
+     * each day had, for checking the good and harder days. Counted the way Recap counts.
+     */
+    private suspend fun rowsAndFacts(
+        period: RecapPeriod,
+        today: LocalDate,
+        entries: List<com.onedayonesecond.data.Entry>,
+        metas: List<com.onedayonesecond.data.DayMeta>,
+        body: BodySummary?,
+        cycleInLetters: Boolean,
+    ): Pair<RecapRowDays, Map<LocalDate, DayFacts>> {
+        val patterns = PatternsCalculator().calculate(
+            period,
+            maxOf(today, period.end.plusDays(1)),
+            PatternsCalculator.Input(
+                entries = entries,
+                moods = metas.mapNotNull { m -> m.mood?.let { m.date to it } }.toMap(),
+                places = emptyMap(),
+                tags = journal.tagsBetween(period.start, period.end),
+            ),
+            includePeople = prefs.showPeopleInPatterns.first(),
+        )
+        val rows = RecapRowDays(
+            topics = patterns?.topics.orEmpty().map { it.name to it.days },
+            activities = body?.activities.orEmpty().map { it.name to it.dates },
+            people = patterns?.people.orEmpty().map { it.name to it.days },
+        )
+        val facts = dates(period.start, period.end).associateWith { date ->
+            val info = if (cycleInLetters) body?.cycle?.get(date) else null
+            DayFacts(
+                topics = rows.topics.filter { date in it.second }.map { it.first.lowercase() }.toSet(),
+                people = rows.people.filter { date in it.second }.map { it.first.lowercase() }.toSet(),
+                activities = rows.activities.filter { date in it.second }.map { it.first.lowercase() }.toSet(),
+                moved = body?.moved?.containsKey(date) == true,
+                phases = info?.let { setOfNotNull(it.phase.name.lowercase(), "fertile".takeIf { _ -> it.fertile }) }.orEmpty(),
+            )
+        }
+        return rows to facts
     }
 
     /** The first day anything was kept or written, to tell a first week from a gap. */

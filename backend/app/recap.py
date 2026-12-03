@@ -8,11 +8,17 @@ body sentences must be one the phone sent. The quote is the user's voice but not
 necessarily their exact words: a paraphrase, or a few of their lines put together, that
 holds the period. All other numbers the recap shows are worked out on the phone, never
 here and never by the model.
+
+When the phone sends the rows it shows (`rows`) and its good and harder days
+(`moodDays`), the model also writes a line or two for each row (`itemSummaries`) and
+what the good and the harder days had in common (`moodDrivers`). These are checked
+here too, but a bad one is only dropped: it never costs a retry or the recap.
 """
 
 import datetime
 import json
 import logging
+import math
 import re
 from pathlib import Path
 
@@ -41,6 +47,20 @@ MAX_WRITTEN_QUOTE = 280
 # Day fields older versions of the app sent. They are tolerated in a request but never
 # passed on: the app no longer reads sleep, and the cycle now comes as `phase`.
 OLD_DAY_FIELDS = ("workout", "sleepHours", "cycle")
+
+# Row summaries and mood drivers. Each `rows` key and the `kind` it is answered with.
+ROW_KINDS = {"topics": "topic", "activities": "activity", "people": "person"}
+DRIVER_KINDS = ("topic", "person", "moved", "activity", "phase")
+# The cycle phases a driver may rest on, as the phone names them.
+DRIVER_PHASES = ("period", "follicular", "fertile", "luteal")
+MOOD_SIDES = ("good", "harder")
+MAX_ITEM_SUMMARY = 200
+MAX_DRIVERS = 3
+MIN_SIDE_DAYS = 2
+# Words that say one thing caused another. Drivers say what went together, never why.
+CAUSAL = re.compile(
+    r"\b(?:because|caused|cause|made you|lifted|boosted|boost|led to|thanks to|helped)\b", re.IGNORECASE
+)
 
 
 # What the model must send back. Gemini is held to SCHEMA while it writes; the same
@@ -91,6 +111,14 @@ def _obj(properties: dict, required: list[str]) -> dict:
 
 _STR = {"type": "STRING"}
 _STRS = {"type": "ARRAY", "items": _STR}
+_ITEM_SUMMARY = _obj(
+    {"kind": {"type": "STRING", "enum": list(ROW_KINDS.values())}, "name": _STR, "text": _STR},
+    ["kind", "name", "text"],
+)
+_DRIVER = _obj(
+    {"text": _STR, "kind": {"type": "STRING", "enum": list(DRIVER_KINDS)}, "name": _STR, "count": {"type": "INTEGER"}},
+    ["text", "kind", "name", "count"],
+)
 
 SCHEMA = _obj(
     {
@@ -100,8 +128,13 @@ SCHEMA = _obj(
         "note": _STR,
         "tries": _STRS,
         "body": _obj({"finding": _STR, "lines": _STRS}, ["finding", "lines"]),
+        "itemSummaries": {"type": "ARRAY", "items": _ITEM_SUMMARY},
+        "moodDrivers": _obj(
+            {"good": {"type": "ARRAY", "items": _DRIVER}, "harder": {"type": "ARRAY", "items": _DRIVER}},
+            ["good", "harder"],
+        ),
     },
-    ["title", "quote", "summary", "note", "tries", "body"],
+    ["title", "quote", "summary", "note", "tries", "body", "itemSummaries", "moodDrivers"],
 )
 
 
@@ -136,6 +169,8 @@ async def write_recap(request: dict) -> dict:
     valid_days = _valid_days(request)
     has_body = isinstance(sent.get("body"), dict)
     allowed = allowed_numbers(sent) if has_body else set()
+    rows = tidy_rows(request.get("rows"))
+    mood_days = tidy_mood_days(request.get("moodDays"))
 
     feedback: list[str] = []
     schema_retries = body_retries = 1
@@ -168,7 +203,9 @@ async def write_recap(request: dict) -> dict:
             log.info("The recap came without a usable quote; picking one from the entries.")
             text, date = fallback_quote(texts_by_day)
             quote = (text, date, [date] if date else [])
-        return _shape(answer, quote, body)
+        summaries = item_summaries(raw, rows)
+        drivers = mood_drivers(raw, sent, rows, mood_days)
+        return _shape(answer, quote, body, summaries, drivers)
 
 
 def model_document(request: dict) -> dict:
@@ -185,6 +222,15 @@ def model_document(request: dict) -> dict:
         ]
     if "body" in request:
         document["body"] = _without_sleep(request["body"])
+    if "rows" in request:
+        rows = tidy_rows(request["rows"]) or {}
+        document["rows"] = {
+            key: [{"name": name, "days": sorted(days)} for name, days in rows.get(kind, {}).items()]
+            for key, kind in ROW_KINDS.items()
+        }
+    if "moodDays" in request:
+        mood_days = tidy_mood_days(request["moodDays"]) or {}
+        document["moodDays"] = {side: mood_days.get(side, []) for side in MOOD_SIDES}
     return document
 
 
@@ -357,7 +403,135 @@ def fallback_quote(texts_by_day: dict[str, list[str]]) -> tuple[str, str]:
     return "", ""
 
 
-def _shape(answer: RecapAnswer, quote: tuple[str, str, list[str]], body: dict) -> dict:
+# Row summaries and mood drivers. Never a reason to ask again: a bad item is dropped.
+
+
+def tidy_rows(value: object) -> dict[str, dict[str, set[str]]] | None:
+    """`rows` as {kind: {name: days}}, with kind `topic`, `activity` or `person`; None if not sent.
+
+    Names are kept exactly as sent (the phone matches them exactly). Anything not in
+    the expected shape is skipped rather than refused, so an odd row never costs the recap.
+    """
+    if not isinstance(value, dict):
+        return None
+    rows: dict[str, dict[str, set[str]]] = {}
+    for key, kind in ROW_KINDS.items():
+        rows[kind] = {}
+        for row in _list(value.get(key)):
+            if not isinstance(row, dict) or not isinstance(row.get("name"), str) or not row["name"].strip():
+                continue
+            days = {d for d in _list(row.get("days")) if _date(d) is not None}
+            rows[kind].setdefault(row["name"], set()).update(days)
+    return rows
+
+
+def tidy_mood_days(value: object) -> dict[str, list[str]] | None:
+    """`moodDays` as {"good": days, "harder": days}, each a sorted list of real dates; None if not sent."""
+    if not isinstance(value, dict):
+        return None
+    return {side: _unique(d for d in _list(value.get(side)) if _date(d) is not None) for side in MOOD_SIDES}
+
+
+def item_summaries(raw: object, rows: dict[str, dict[str, set[str]]] | None) -> list[dict]:
+    """The model's row summaries, one per row at most, only for rows that were sent.
+
+    Dropped: a kind and name that is not a row (names match exactly), a repeat, a blank
+    text, a text over 200 characters, and a text that mentions Health Connect.
+    """
+    if not rows:
+        return []
+    out: list[dict] = []
+    seen: set[tuple[str, str]] = set()
+    for item in _list(raw.get("itemSummaries") if isinstance(raw, dict) else None):
+        if not isinstance(item, dict):
+            continue
+        kind, name, text = item.get("kind"), item.get("name"), _squash(_text(item.get("text")))
+        if not isinstance(kind, str) or not isinstance(name, str) or name not in rows.get(kind, {}):
+            continue
+        if (kind, name) in seen or not text or len(text) > MAX_ITEM_SUMMARY or "health connect" in text.lower():
+            continue
+        seen.add((kind, name))
+        out.append({"kind": kind, "name": name, "text": text})
+    return out
+
+
+def mood_drivers(
+    raw: object, request: dict, rows: dict[str, dict[str, set[str]]] | None, mood_days: dict[str, list[str]] | None
+) -> dict[str, list[dict]]:
+    """What the good and the harder days had in common, each side held to the rules.
+
+    A side with fewer than 2 days is always empty. A bullet is dropped when its text says
+    one thing caused another, its kind and name are not a row (or a cycle phase the
+    request carries, or `moved` with an empty name), its count is not the number of that
+    side's days it is really on (recounted here from `rows`, the days' workouts and
+    phases), or it is on fewer than half of that side's days (in a week, also fewer than
+    2). At most 3 per side.
+    """
+    drivers: dict[str, list[dict]] = {side: [] for side in MOOD_SIDES}
+    if not rows or not mood_days:
+        return drivers
+    written = raw.get("moodDrivers") if isinstance(raw, dict) else None
+    if not isinstance(written, dict):
+        return drivers
+    days_of = _driver_days(request, rows)
+    for side in MOOD_SIDES:
+        side_days = set(mood_days.get(side, []))
+        if len(side_days) < MIN_SIDE_DAYS:
+            continue
+        need = math.ceil(len(side_days) / 2)
+        if request.get("period") == "week":
+            need = max(need, MIN_SIDE_DAYS)
+        seen: set[tuple[str, str]] = set()
+        for bullet in _list(written.get(side)):
+            if not isinstance(bullet, dict):
+                continue
+            text, kind, name, count = _squash(_text(bullet.get("text"))), bullet.get("kind"), bullet.get("name"), bullet.get("count")
+            name = name if isinstance(name, str) else ""
+            if not text or CAUSAL.search(text) or (kind, name) not in days_of or (kind, name) in seen:
+                continue
+            real = len(side_days & days_of[(kind, name)])
+            if _number(count) is None or count != real or real < need:
+                continue
+            seen.add((kind, name))
+            drivers[side].append({"text": text, "kind": kind, "name": name, "count": real})
+        drivers[side] = drivers[side][:MAX_DRIVERS]
+    return drivers
+
+
+def _driver_days(request: dict, rows: dict[str, dict[str, set[str]]]) -> dict[tuple[str, str], set[str]]:
+    """Every (kind, name) a driver may rest on, with the days it is on.
+
+    Rows by their exact names; `moved` (name "") on any day with an activity row or a
+    workout; and a cycle phase only when the request's days carry phases.
+    """
+    days_of: dict[tuple[str, str], set[str]] = {}
+    for kind, named in rows.items():
+        for name, days in named.items():
+            days_of[(kind, name)] = set(days)
+    moved = set().union(*rows.get("activity", {}).values())
+    phases: dict[str, set[str]] = {}
+    for day in _list(request.get("days")):
+        if not isinstance(day, dict) or not _text(day.get("date")):
+            continue
+        if _list(day.get("workouts")):
+            moved.add(day["date"])
+        phase = _text(day.get("phase")).lower()
+        if phase:
+            phases.setdefault(phase, set()).add(day["date"])
+    days_of[("moved", "")] = moved
+    if phases:
+        for phase in DRIVER_PHASES:
+            days_of[("phase", phase)] = phases.get(phase, set())
+    return days_of
+
+
+def _shape(
+    answer: RecapAnswer,
+    quote: tuple[str, str, list[str]],
+    body: dict,
+    summaries: list[dict] | None = None,
+    drivers: dict[str, list[dict]] | None = None,
+) -> dict:
     """The answer in the shape the app reads, cut to the sizes the page has room for."""
     return {
         "schemaVersion": SCHEMA_VERSION,
@@ -367,6 +541,8 @@ def _shape(answer: RecapAnswer, quote: tuple[str, str, list[str]], body: dict) -
         "note": answer.note.strip(),
         "tries": [_squash(t) for t in answer.tries][:MAX_TRIES],
         "body": body,
+        "itemSummaries": summaries or [],
+        "moodDrivers": drivers or {side: [] for side in MOOD_SIDES},
     }
 
 

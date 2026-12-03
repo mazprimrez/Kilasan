@@ -97,7 +97,7 @@ class MigrationTest {
             execSQL("INSERT INTO clips (date, filePath, durationMs, createdAt) VALUES (20000, '/x.mp4', 1000, 1)")
             close()
         }
-        helper.runMigrationsAndValidate(FULL, 8, true, *AppDatabase.ALL_MIGRATIONS).close()
+        helper.runMigrationsAndValidate(FULL, 9, true, *AppDatabase.ALL_MIGRATIONS).close()
     }
 
     @Test
@@ -169,6 +169,35 @@ class MigrationTest {
         }
         db.query("SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'cycle_days'").use { c ->
             assertEquals("the old cycle table is gone", 0, c.count)
+        }
+        db.close()
+    }
+
+    @Test
+    fun version9AddsTopicTablesAndAQuoteAndKeepsEveryTag() {
+        seedVersion4(TOPICS9)
+        helper.runMigrationsAndValidate(
+            TOPICS9, 8, true, AppDatabase.MIGRATION_4_5, AppDatabase.MIGRATION_5_6, AppDatabase.MIGRATION_6_7, AppDatabase.MIGRATION_7_8,
+        ).use { db ->
+            db.execSQL(
+                "INSERT INTO entry_tags (entryId, kind, value, taggedAt, sourceHash) " +
+                    "SELECT id, 'topic', 'Work', 1, 'h' FROM entries LIMIT 1",
+            )
+        }
+
+        // Validates entry_tags, tracked_topics and topic_suggestions against 9.json.
+        val db = helper.runMigrationsAndValidate(TOPICS9, 9, true, AppDatabase.MIGRATION_8_9)
+        db.query("SELECT value, quote FROM entry_tags").use { c ->
+            assertEquals(1, c.count)
+            c.moveToFirst()
+            assertEquals("Work", c.getString(0))
+            assertTrue("old tags have no quote", c.isNull(1))
+        }
+        for (table in listOf("tracked_topics", "topic_suggestions")) {
+            db.query("SELECT COUNT(*) FROM $table").use { c ->
+                c.moveToFirst()
+                assertEquals(table, 0, c.getInt(0))
+            }
         }
         db.close()
     }
@@ -246,5 +275,6 @@ class MigrationTest {
         const val TAGS = "migration-tags"
         const val BODY = "migration-body"
         const val BODY8 = "migration-body-8"
+        const val TOPICS9 = "migration-topics-9"
     }
 }

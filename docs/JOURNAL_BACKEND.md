@@ -148,6 +148,12 @@ Recap layout 2 (`schemaVersion: 2`). Body, `application/json`:
       {"phase": "LUTEAL", "days": 4, "averageMood": 2.9, "mood": "NEUTRAL", "relative": "a little below your usual"}
     ]}
   },
+  "rows": {
+    "topics": [{"name": "Work", "days": ["2026-11-16", "2026-11-17", "2026-11-19"]}],
+    "activities": [{"name": "Gym", "days": ["2026-11-16", "2026-11-18", "2026-11-21"]}],
+    "people": [{"name": "Raka", "days": ["2026-11-17", "2026-11-19"]}]
+  },
+  "moodDays": {"good": ["2026-11-18", "2026-11-21"], "harder": ["2026-11-17", "2026-11-19"]},
   "stats": {"daysKept": 7, "daysWritten": 7, "words": 412, "averageMood": 3.9},
   "previousStats": {"daysKept": 4, "daysWritten": 4, "words": 70, "averageMood": 3.5}
 }
@@ -172,6 +178,12 @@ Recap layout 2 (`schemaVersion: 2`). Body, `application/json`:
   tracking allowed, mood by cycle phase (`cycle`, or `null`). A group with fewer than 2
   days has a `null` mood and `tooFew: true`. The backend reads its keys loosely; the
   number check walks it generically.
+- `rows` (optional) are the rows the phone shows in this recap, `topics`, `activities`
+  and `people`, each with its `name` and the `days` it came up on. The model writes a
+  line or two for each (`itemSummaries` in the reply). Names are matched exactly.
+- `moodDays` (optional) are the `good` days (mood good or great) and the `harder` days
+  (bad or rough). With `rows`, the model writes what each side's days had in common
+  (`moodDrivers` in the reply).
 - `stats` and `previousStats` are counted on the phone and only give the model
   context; the model is told never to repeat their numbers.
 - **No sleep is read.** The old day fields `workout`, `sleepHours` and `cycle`, and the
@@ -190,14 +202,25 @@ Reply:
   "note": "One short paragraph, without a greeting.",
   "tries": ["You wrote that the walk after the talk cleared your head. Try one on a weekday evening."],
   "body": {"finding": "Your most active days were your best ones",
-           "lines": ["Your three strength days were all good ones; the quieter days were the ones you wrote about the launch."]}
+           "lines": ["Your three strength days were all good ones; the quieter days were the ones you wrote about the launch."]},
+  "itemSummaries": [
+    {"kind": "topic", "name": "Work", "text": "The checkout review and a moved deadline; twice you stayed late to finish it."},
+    {"kind": "person", "name": "Raka", "text": "Standups and the checkout review he asked for before Friday."}
+  ],
+  "moodDrivers": {
+    "good": [{"text": "you went to the gym on both of them", "kind": "activity", "name": "Gym", "count": 2}],
+    "harder": [{"text": "both had work deadlines in them", "kind": "topic", "name": "Work", "count": 2}]
+  }
 }
 ```
 
 That is all the letter fills: the title, the quote, "… in short" (`summary`), "A note
 for you" (`note`), "Something to try" (`tries`, one or two short suggestions drawn
 from the entries, never a chore) and "Your body" (`body.finding` as the heading,
-`body.lines` as up to two sentences). The old chapters (`howYouFelt`, `threads`,
+`body.lines` as up to two sentences), plus a line or two under each row
+(`itemSummaries`) and what the good and harder days had in common (`moodDrivers`),
+both empty (`[]` and `{"good": [], "harder": []}`) when `rows` or `moodDays` were not
+sent. The old chapters (`howYouFelt`, `threads`,
 `dayByDay`, `wins`, `stillOpen`, `question`) are gone from the reply.
 
 `summary` is one paragraph of what happened, in time order, naming concrete days,
@@ -227,10 +250,31 @@ or period predictions (see the prompt). Before it answers, the backend
   dropped finding becomes `""`). Number words ("three days") are not checked;
 - **empties `body`** (`{"finding": "", "lines": []}`) when the request's `body` is
   `null` or missing, whatever the model wrote;
-- cuts `tries` to 2 and `body.lines` to 2.
+- cuts `tries` to 2 and `body.lines` to 2;
+- **checks `itemSummaries`**: one per row at most (the first for each `kind` and
+  `name`), only for a `kind` (`topic`, `activity`, `person`) and exact `name` that is in
+  `rows`; whitespace squashed; a blank text, one over 200 characters, or one that
+  mentions Health Connect is dropped. The prompt asks for one or two sentences (about
+  140 characters) to "you", only from that row's days' entries, concrete, with no advice,
+  judgement or feelings not written, nothing private about a person beyond the
+  entries, and never the source of an activity;
+- **checks `moodDrivers`**: each bullet is `{"text", "kind", "name", "count"}`, where
+  `kind` is `topic`, `person` or `activity` (with `name` a row's exact name), `moved`
+  (any movement that day, `name` `""`: an activity row's day or a day with `workouts`),
+  or `phase` (`name` `period`, `follicular`, `fertile` or `luteal`, only when the
+  request's days carry `phase`, that is with the cycle allowed in letters). A bullet is
+  dropped when its text has a causal word (whole word, any case: because, caused, cause,
+  made you, lifted, boosted, boost, led to, thanks to, helped), its kind and name are
+  not one of those, its `count` is not the number of that side's days it is really on
+  (recounted from `rows`, the days' `workouts` and `phase` against `moodDays`), or that
+  count is under half the side's days rounded up (and, for a week, under 2). Repeats are
+  dropped, and each side is cut to 3. A side with fewer than 2 days in `moodDays` is
+  always `[]`. The prompt asks for 2–3 bullets a side worded as things that went
+  together ("had", "came with", "came after"), never causes.
 
-So one recap is at most three model calls: the first, one retry for the shape, and one
-for the numbers.
+Nothing in `itemSummaries` or `moodDrivers` ever makes the backend ask again or fail
+the recap: a bad item is only dropped. So one recap is still at most three model calls:
+the first, one retry for the shape, and one for the numbers.
 
 ### `POST /v1/summary`
 
@@ -261,30 +305,48 @@ has `feature: "summary"`.
 
 ### `POST /v1/tag`
 
-Gives entries the topics, habits and people that Patterns counts. Body:
+Gives entries the topics, habits, people and themes that Patterns counts. Body:
 
 ```json
 {
   "entries": [
     {"id": 41, "date": "2026-11-17", "text": "Gym lagi, PR deadlift 80kg! Nggak nyangka bisa."},
-    {"id": 42, "date": "2026-11-17", "text": "Standup tadi Raka minta review PR checkout sebelum Jumat."}
+    {"id": 42, "date": "2026-11-17", "text": "Standup tadi Raka minta review PR checkout sebelum Jumat."},
+    {"id": 43, "date": "2026-11-17", "text": "Begadang lagi benerin app-nya, stayed up fixing the app again."}
   ],
-  "vocabulary": {"topics": ["Work", "Public speaking"], "habits": ["Gym"], "people": ["Raka", "Ibu"]}
+  "topics": [
+    {"name": "Work", "description": "The office, standups, reviews"},
+    {"name": "Public speaking", "description": null}
+  ],
+  "vocabulary": {"habits": ["Gym"], "people": ["Raka", "Ibu"], "themes": ["Side projects"]}
 }
 ```
 
 - 1–20 entries, each with a unique integer `id` and non-blank `text` (cut to 4000
   characters). `vocabulary` lists the names already in use, most used first (up to
   300 per kind), so the same thing keeps one spelling. Anything else is a 400.
+- `topics` (optional) is the user's tracked topic list: each a `name` and a
+  `description` (or `null`, cut to 300 characters). Names are kept exactly as sent
+  (only spaces at the ends trimmed). A `topics` that is not a list, or an item without a
+  text `name`, is a 400. An empty list means nothing is tracked, so no entry gets a
+  topic.
+- With `topics`, `vocabulary.topics` is not used, and `vocabulary.themes` lists the
+  themes already seen, so the model reuses their spelling. Without `topics` (older app
+  builds), `vocabulary` is `topics`, `habits` and `people` as before, and
+  `vocabulary.themes` is ignored.
 
 Reply:
 
 ```json
 {"tags": [
-  {"entryId": 41, "topics": ["Fitness"], "habits": ["Gym"], "people": []},
-  {"entryId": 42, "topics": ["Work"], "habits": [], "people": ["Raka"]}
+  {"entryId": 41, "topics": [], "habits": ["Gym"], "people": [], "themes": []},
+  {"entryId": 42, "topics": ["Work"], "habits": [], "people": ["Raka"], "themes": []},
+  {"entryId": 43, "topics": [], "habits": [], "people": [],
+   "themes": [{"name": "Side projects", "quote": "stayed up fixing the app again"}]}
 ]}
 ```
+
+`themes` is always there; without `topics` in the request it is always `[]`.
 
 Before it answers, the backend (`backend/app/tag.py`, prompt
 [`backend/prompts/tag.md`](../backend/prompts/tag.md)):
@@ -297,10 +359,26 @@ Before it answers, the backend (`backend/app/tag.py`, prompt
   ignoring case, spaces, `-` and `_`, removes repeats, and caps topics at 3, habits
   at 3, people at 8;
 - keeps a person only if the name appears in the entry as a whole word or is in the
-  vocabulary (so the model cannot invent one).
+  vocabulary (so the model cannot invent one);
+- **with `topics`**: keeps only topics on the tracked list. An exact name is kept; a
+  name that matches one ignoring case and spaces is spelled as the list does; anything
+  else (a synonym, a new name) is dropped. At most 3;
+- **themes, with `topics`**: up to 2 per entry, each `{"name", "quote"}`. The name is
+  tidied and spelled as in `vocabulary.themes` when it is the same one. A theme is
+  dropped, never cut, when its name is longer than 3 words or 40 characters, equals a
+  tracked topic or a person (ignoring case), or has a movement word in it (a blocklist
+  in `tag.py`: gym, run, running, swim, freediving, walk, workout, olahraga, yoga, …),
+  or when its quote is blank, longer than 80 characters, or not in that entry's text
+  (compared ignoring case and runs of whitespace). The quote comes back as the entry
+  spells it. A theme with a missing part is dropped without asking again.
 
-Topics are short English nouns; habits only things actually done (not plans); people
-are names as written, not groups or public figures. An empty list is a fine answer:
+Topics are, with a tracked list, only its exact names, and without one, short English
+nouns; habits are only ways of moving actually done (not plans), named by the activity
+("Gym", "Running", "Freediving"…), and no longer things like reading, cooking or
+praying, which are a topic or a theme when they matter; people are names as written,
+not groups or public figures. A theme is something the entry is clearly about that no
+tracked topic covers: a 1–3 word English noun phrase, never movement, a person or a
+mood, with a verbatim quote of up to 80 characters from that entry. An empty list is a fine answer:
 the app stores an entry tagged with nothing as tagged, so it is not sent again. One
 call per request; the usage log line has `feature: "tag"`.
 

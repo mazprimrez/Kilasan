@@ -64,6 +64,18 @@ class PatternsCalculatorTest {
     private fun Diary.calc(period: RecapPeriod, today: LocalDate, people: Boolean = true) =
         calculator.calculate(period, today, input(), people)!!
 
+    @Test
+    fun `a topic counts once a day, however many entries that day mention it`() {
+        val diary = Diary()
+        diary.entry(monday, "Deadline at work.", topics = listOf("Work"))
+        diary.entry(monday, "Still at work, late.", topics = listOf("Work"), time = LocalTime.of(22, 0))
+        diary.entry(monday.plusDays(1), "Work again.", topics = listOf("Work"))
+        val p = diary.calc(week, monday.plusDays(7))
+        val work = p.topics.single { it.name == "Work" }
+        assertEquals(2, work.count)
+        assertEquals(listOf(monday, monday.plusDays(1)), work.days)
+    }
+
     // Range filtering and the same span for comparisons
 
     @Test

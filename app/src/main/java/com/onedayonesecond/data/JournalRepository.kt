@@ -168,6 +168,20 @@ class JournalRepository(
     suspend fun vocabulary(): Map<String, List<String>> =
         tagDao.vocabulary().groupBy({ it.kind }, { it.value })
 
+    /**
+     * Has every entry from [start] to [end] tagged again, keeping its tags counting
+     * until the new ones arrive ([com.onedayonesecond.journal.TagHash.stale]).
+     * Older periods are left as they were tagged.
+     */
+    suspend fun markForRetag(start: LocalDate, end: LocalDate) {
+        val hashes = taggedHashes()
+        for (entry in entriesBetween(start, end)) {
+            if (entry.id !in hashes) continue
+            val stale = com.onedayonesecond.journal.TagHash.stale(entry.text) ?: continue
+            tagDao.setSourceHash(entry.id, stale)
+        }
+    }
+
     /** Stores [tags] as everything [entryId] is about, in place of what it had. */
     suspend fun setTags(entryId: Long, tags: TagSet, sourceHash: String) =
         tagDao.replaceTags(entryId, tags.rows(entryId, sourceHash, now()))
