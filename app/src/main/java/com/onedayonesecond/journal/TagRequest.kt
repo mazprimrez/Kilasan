@@ -87,6 +87,7 @@ object TagRequest {
                 habits = item.names("habits"),
                 people = item.names("people"),
                 themes = if (tracked.isEmpty()) emptyList() else item.themes(trackedByKey.keys),
+                felt = com.onedayonesecond.data.Felt.parse(item.optString("felt").takeIf { item.has("felt") && !item.isNull("felt") }),
             )
         }
         return out

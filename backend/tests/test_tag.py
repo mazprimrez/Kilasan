@@ -366,3 +366,31 @@ def test_the_prompt_holds_topics_to_the_tracked_list_and_habits_to_movement():
     assert "`themes`" in prompt and "copied exactly" in prompt
     assert "Never a synonym" in prompt
     assert '"Reading", "Cooking", "Journaling", "Praying" are never habits' in prompt
+
+
+def test_felt_comes_back_with_a_tracked_list_as_one_of_three_labels_or_none(client, fake, owner):
+    fake.answer = tracked_answer(felt="Tired")
+    assert post(client, owner, TRACKED_REQUEST).json()["tags"][0]["felt"] == "tired"
+
+    fake.answer = tracked_answer(felt="anxious")
+    assert post(client, owner, TRACKED_REQUEST).json()["tags"][0]["felt"] is None
+
+    fake.answer = tracked_answer(felt="none")
+    assert post(client, owner, TRACKED_REQUEST).json()["tags"][0]["felt"] is None
+
+
+def test_an_answer_without_felt_still_reads(client, fake, owner):
+    fake.answer = tracked_answer()
+    assert post(client, owner, TRACKED_REQUEST).json()["tags"][0]["felt"] is None
+
+
+def test_older_requests_get_no_felt(client, fake, owner):
+    fake.answer = ANSWER
+    assert all("felt" not in item for item in post(client, owner, REQUEST).json()["tags"])
+
+
+def test_the_tracked_schema_asks_for_felt():
+    item = tag.TRACKED_SCHEMA["properties"]["tags"]["items"]
+    assert item["properties"]["felt"]["enum"] == ["calm", "tired", "cheerful", "none"]
+    assert "felt" in item["required"]
+    assert "felt" not in tag.SCHEMA["properties"]["tags"]["items"]["properties"]

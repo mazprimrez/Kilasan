@@ -30,6 +30,8 @@ class JournalActions(
     private val places: PlaceFinder,
     private val processor: EntryProcessor,
     private val appScope: CoroutineScope,
+    /** Where place evidence goes (Went out, a topic's place). Lazy: it needs the topics. */
+    private val signals: () -> com.onedayonesecond.data.LifeSignalsRepository? = { null },
 ) {
 
     private val appContext = context.applicationContext
@@ -38,8 +40,18 @@ class JournalActions(
      * The place to record for something added to [date]: where the phone is now, but
      * only for today. Writing about last Tuesday from the sofa did not happen on the sofa.
      */
-    suspend fun placeFor(date: LocalDate): String? =
-        if (date == LocalDate.now()) places.current() else null
+    suspend fun placeFor(date: LocalDate): String? = hereFor(date)?.name
+
+    /**
+     * Where the phone is, only for today, as for [placeFor]. The point is checked against
+     * home and the topics' places, then dropped: only which places the day was at is kept.
+     */
+    private suspend fun hereFor(date: LocalDate): PlaceFinder.Here? {
+        if (date != LocalDate.now()) return null
+        val here = places.here() ?: return null
+        runCatching { signals()?.recordFix(date, here.lat, here.lng) }
+        return here
+    }
 
     suspend fun write(date: LocalDate, text: String): Entry =
         journal.addWritten(date, text, place = null).also { placeLater(date, listOf(it)) }
@@ -53,7 +65,7 @@ class JournalActions(
     /** Fills in where [entries] were made, in the background, after they are safely saved. */
     private fun placeLater(date: LocalDate, entries: List<Entry>) {
         if (entries.isEmpty()) return
-        appScope.launch { journal.attachPlace(entries, placeFor(date)) }
+        appScope.launch { journal.attachPlace(entries, hereFor(date)?.name) }
     }
 
     /**

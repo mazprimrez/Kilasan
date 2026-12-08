@@ -41,6 +41,8 @@ MAX_THEMES = 2
 MAX_THEME_WORDS = 3
 MAX_THEME_QUOTE = 80
 KINDS = ("topics", "habits", "people")
+# How an entry's words felt, with a tracked list only. Shown on the phone apart from mood.
+FELT = ("calm", "tired", "cheerful")
 
 # A theme is never about moving: movement is counted as habits (activities). Any word
 # of a theme's name in this list drops the theme.
@@ -67,6 +69,8 @@ class EntryTags(BaseModel):
     habits: list[str]
     people: list[str]
     themes: list[Theme] = Field(default_factory=list)
+    # A default, so an answer without it still reads; anything but the three labels is none.
+    felt: str = ""
 
 
 class TagAnswer(BaseModel):
@@ -108,8 +112,9 @@ TRACKED_SCHEMA = {
                     "habits": _STRS,
                     "people": _STRS,
                     "themes": {"type": "ARRAY", "items": _THEME},
+                    "felt": {"type": "STRING", "enum": [*FELT, "none"]},
                 },
-                "required": ["entryId", "topics", "habits", "people", "themes"],
+                "required": ["entryId", "topics", "habits", "people", "themes", "felt"],
             },
         }
     },
@@ -253,15 +258,17 @@ def shape(answer: TagAnswer, request: dict) -> list[dict]:
         else:
             topics = _only_tracked(item.topics, tracked_names)
             themes = _themes(item.themes, text, tracked_names, vocabulary["themes"], [*people, *vocabulary["people"]])
-        out.append(
-            {
-                "entryId": entry["id"],
-                "topics": topics[:MAX_TOPICS],
-                "habits": _snap(item.habits, vocabulary["habits"])[:MAX_HABITS],
-                "people": people,
-                "themes": themes,
-            }
-        )
+        shaped = {
+            "entryId": entry["id"],
+            "topics": topics[:MAX_TOPICS],
+            "habits": _snap(item.habits, vocabulary["habits"])[:MAX_HABITS],
+            "people": people,
+            "themes": themes,
+        }
+        if tracked_names is not None:
+            felt = item.felt.strip().lower()
+            shaped["felt"] = felt if felt in FELT else None
+        out.append(shaped)
     return out
 
 

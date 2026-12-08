@@ -182,6 +182,14 @@ class JournalRepository(
         }
     }
 
+    /** Each day's felt estimates, in the order the entries were made. */
+    suspend fun feltBetween(start: LocalDate, end: LocalDate): Map<LocalDate, List<com.onedayonesecond.data.Felt>> =
+        tagDao.feltBetween(start, end).groupBy({ it.date }, { com.onedayonesecond.data.Felt.parse(it.value) })
+            .mapValues { (_, labels) -> labels.filterNotNull() }
+
+    /** Delete life signals: the felt estimates go with the emotion days. */
+    suspend fun deleteFeltTags() = tagDao.deleteFelt()
+
     /** Stores [tags] as everything [entryId] is about, in place of what it had. */
     suspend fun setTags(entryId: Long, tags: TagSet, sourceHash: String) =
         tagDao.replaceTags(entryId, tags.rows(entryId, sourceHash, now()))

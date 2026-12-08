@@ -25,8 +25,11 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         SoFarSummary::class,
         TrackedTopic::class,
         TopicSuggestion::class,
+        DayTick::class,
+        PhoneDay::class,
+        EmotionDay::class,
     ],
-    version = 9,
+    version = 10,
     exportSchema = true,
 )
 @TypeConverters(Converters::class)
@@ -47,6 +50,8 @@ abstract class AppDatabase : RoomDatabase() {
     abstract fun soFarDao(): SoFarDao
 
     abstract fun topicDao(): TopicDao
+
+    abstract fun lifeSignalsDao(): LifeSignalsDao
 
     companion object {
         /**
@@ -154,9 +159,16 @@ abstract class AppDatabase : RoomDatabase() {
             }
         }
 
+        /** Life signals: when topics tick and their places, ticks, phone days, emotion days. New columns and tables. */
+        val MIGRATION_9_10 = object : Migration(9, 10) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                LifeSignalsSchema.MIGRATION_9_10_SQL.forEach(db::execSQL)
+            }
+        }
+
         val ALL_MIGRATIONS = arrayOf(
             MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8,
-            MIGRATION_8_9,
+            MIGRATION_8_9, MIGRATION_9_10,
         )
 
         fun build(context: Context): AppDatabase =
