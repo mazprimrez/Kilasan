@@ -37,6 +37,7 @@ import com.onedayonesecond.data.HealthDay
 import com.onedayonesecond.data.PeriodFlow
 import com.onedayonesecond.data.Workout
 import java.io.File
+import kotlinx.coroutines.flow.first
 import java.time.LocalDate
 import java.time.LocalTime
 import java.time.ZoneId
@@ -327,6 +328,44 @@ class DemoSeed {
             val wobble = listOf(0, 0, -1, 1, 0, 0, -1)[i % 7]
             container.journal.setMood(date, Mood.entries[(base + movedBonus + wobble).coerceIn(0, 4)])
         }
+        seedSignals(container, dates)
+    }
+
+    /**
+     * Life signals for the same days: first unlock, screen time and rain, a little later and
+     * wetter on lower-mood days, and how the words felt; a home so weather is on.
+     */
+    private suspend fun seedSignals(container: AppContainer, dates: List<LocalDate>) {
+        val moods = container.journal.observeMetaBetween(dates.first(), dates.last()).first()
+            .mapNotNull { m -> m.mood?.let { m.date to it } }.toMap()
+        container.lifeSignalsPrefs.setHome(-6.2, 106.8, 200)
+        val phone = dates.mapIndexed { i, date ->
+            val low = (moods[date]?.score ?: 3) <= 2
+            com.onedayonesecond.data.PhoneDay(
+                date = date,
+                firstUnlockMin = if (low) 9 * 60 + 20 + (i * 7) % 50 else 6 * 60 + 40 + (i * 11) % 45,
+                pickups = 40 + (i * 13) % 60,
+                screenMin = 150 + (i * 29) % 200 + if (low) 60 else 0,
+                rainMm = when {
+                    i % 4 == 0 -> 0f
+                    low && i % 3 == 0 -> 8f + i % 10
+                    i % 5 == 1 -> 2f
+                    else -> 0f
+                },
+                tempC = 27f + (i % 5),
+                wordsPerMin = 120f + (i % 30),
+            )
+        }
+        container.lifeSignals.savePhoneDays(phone)
+        container.lifeSignals.setEmotionDays(
+            moods.mapValues { (_, mood) ->
+                when (mood) {
+                    Mood.GREAT, Mood.GOOD -> com.onedayonesecond.data.Felt.CHEERFUL
+                    Mood.NEUTRAL -> com.onedayonesecond.data.Felt.CALM
+                    else -> com.onedayonesecond.data.Felt.TIRED
+                }
+            },
+        )
     }
 
     /** The tags /tag would give this entry, stored against its words as they are. */

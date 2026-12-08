@@ -67,6 +67,14 @@ private fun CyclePart.bar(): Color = when (this) {
     CyclePart.LUTEAL -> Palette.Blush
 }
 
+/** The strip's label: short, so neighbouring parts never run together. */
+private fun CyclePart.short(): String = when (this) {
+    CyclePart.PERIOD -> "Period"
+    CyclePart.AFTER -> "After"
+    CyclePart.FERTILE -> "Fertile"
+    CyclePart.LUTEAL -> "Luteal"
+}
+
 /** The face standing for a felt label in Around you: drawn Muted, so it is never read as the mood. */
 private fun Felt.face(): Mood = when (this) {
     Felt.CHEERFUL -> Mood.GREAT
@@ -215,7 +223,7 @@ private fun CycleStrip(cycle: CycleRecap, modifier: Modifier = Modifier) {
         Row(Modifier.fillMaxWidth()) {
             runs.forEach { (part, n) ->
                 Text(
-                    if (part != null && n >= 3) part.label else "",
+                    if (part != null && n >= 4) part.short() else "",
                     style = AppType.LabelSmall,
                     color = Palette.Muted,
                     maxLines = 1,
