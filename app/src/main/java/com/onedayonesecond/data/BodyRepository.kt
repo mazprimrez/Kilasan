@@ -95,25 +95,13 @@ class BodyRepository(
         to: LocalDate,
         health: List<HealthDay>,
         workouts: List<Workout>,
-        periods: Map<LocalDate, HcPeriodDay>?,
-    ): List<LocalDate> {
-        val replaced = mutableListOf<LocalDate>()
+    ) {
         transaction {
             dao.deleteHealthBetween(from, to)
             dao.upsertHealth(health.filter { !it.date.isBefore(from) && !it.date.isAfter(to) })
             dao.deleteWorkoutsBetween(from, to)
             dao.upsertWorkouts(workouts.filter { !it.date.isBefore(from) && !it.date.isAfter(to) })
-            if (periods != null) {
-                dao.deleteHealthConnectPeriodDays(from, to)
-                val inRange = periods.filterKeys { !it.isBefore(from) && !it.isAfter(to) }
-                val marked = dao.periodDaysBetween(from, to).filter { it.markedHere }.map { it.date }.toSet()
-                replaced += inRange.keys.filter { it in marked }
-                dao.upsertPeriodDays(
-                    inRange.map { (date, day) -> PeriodDay(date, day.flow, day.recordId, PeriodSource.HEALTH_CONNECT, now()) },
-                )
-            }
         }
-        return replaced
     }
 
     /** Used by restore: a period day from the backup, only if the phone has none for that date. True when it was put. */

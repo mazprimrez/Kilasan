@@ -92,7 +92,7 @@ class AppContainer(context: Context) {
     val healthConnect by lazy { HealthConnectSource(appContext) }
     val healthSync by lazy { HealthSync(healthConnect, body, journalPrefs) }
     val bodySource by lazy { BodySource(body, journalPrefs) }
-    val periodMarks by lazy { PeriodMarks(body, healthSync, messages, appScope) }
+    val periodMarks by lazy { PeriodMarks(body, messages, appScope) }
     val recapGenerator by lazy { RecapGenerator(repository, journal, ai, journalPrefs, bodySource, healthSync) }
     val summarySoFar by lazy { SummarySoFar(journal, recapGenerator, ai, journalPrefs, database.soFarDao()) }
     val bookLookup by lazy { BookLookup(newScratchFile = storage::newScratchFile) }
@@ -119,5 +119,5 @@ class AppContainer(context: Context) {
     val clipThumbnails by lazy { ClipThumbnails() }
     val driveAuth by lazy { DriveAuth(appContext) }
     val pendingDriveRemovals by lazy { PendingDriveRemovals(appContext) }
-    val driveBackup by lazy { DriveBackup(repository, pendingDriveRemovals, journal, books, pendingBookRemovals, body) { healthSync.periodDaysChanged(it, it) } }
+    val driveBackup by lazy { DriveBackup(repository, pendingDriveRemovals, journal, books, pendingBookRemovals, body) { } }
 }

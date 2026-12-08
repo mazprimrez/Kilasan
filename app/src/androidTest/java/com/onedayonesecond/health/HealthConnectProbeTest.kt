@@ -36,14 +36,12 @@ class HealthConnectProbeTest {
         val to = LocalDate.now(zone)
         val from = to.minusDays(29)
         val read = source.read(from, to, access, zone)
-        log("raw: ${read.sessions.size} sessions, ${read.kcal.size} kcal days, ${read.steps.size} step days, " +
-            "${read.periods.size} periods, ${read.flows.size} flows")
+        log("raw: ${read.sessions.size} sessions, ${read.kcal.size} kcal days, ${read.steps.size} step days")
 
         val workouts = HealthDaysBuilder.workouts(read.sessions, zone)
         workouts.forEach { log("${it.date}  ${it.type} ${it.minutes}min  from ${it.source}") }
         val days = HealthDaysBuilder.days(from, to, read.kcal, read.steps, System.currentTimeMillis())
         days.forEach { log("${it.date}  kcal=${it.activeKcal}  steps=${it.steps}") }
-        HealthDaysBuilder.periodDays(read.periods, read.flows, zone).toSortedMap().forEach { (date, day) -> log("$date  period ${day.flow}") }
         log("done: ${days.size} days with data")
     }
 

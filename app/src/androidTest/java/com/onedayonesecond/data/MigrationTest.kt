@@ -203,45 +203,19 @@ class MigrationTest {
     }
 
     @Test
-    fun healthConnectWinsOnItsOwnDaysAndHandMarksStayElsewhere() {
+    fun healthConnectNeverTouchesPeriodDays() {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         val database = Room.inMemoryDatabaseBuilder(context, AppDatabase::class.java).build()
         val body = BodyRepository(database.bodyDao(), { block -> block() }, now = { 1L })
-        val markedOnly = LocalDate.of(2026, 11, 3)
-        val both = LocalDate.of(2026, 11, 4)
-        val fromHealthConnect = LocalDate.of(2026, 11, 5)
+        val marked = LocalDate.of(2026, 11, 3)
         try {
             runBlocking {
-                body.editPeriodDays(mapOf(markedOnly to PeriodFlow.HEAVY, both to null))
-                val replaced = body.replaceFromHealthConnect(
-                    from = markedOnly,
-                    to = fromHealthConnect,
-                    health = emptyList(),
-                    workouts = emptyList(),
-                    periods = mapOf(
-                        both to com.onedayonesecond.health.HcPeriodDay(PeriodFlow.LIGHT, "other-app"),
-                        fromHealthConnect to com.onedayonesecond.health.HcPeriodDay(null, "other-app"),
-                    ),
-                )
-                assertEquals(listOf(both), replaced)
+                body.editPeriodDays(mapOf(marked to PeriodFlow.HEAVY))
+                body.replaceFromHealthConnect(from = marked, to = marked.plusDays(2), health = emptyList(), workouts = emptyList())
                 val days = body.allPeriodDays().associateBy { it.date }
-                assertEquals(PeriodFlow.HEAVY, days.getValue(markedOnly).flow)
-                assertTrue(days.getValue(markedOnly).markedHere)
-                assertEquals(PeriodSource.HEALTH_CONNECT, days.getValue(both).source)
-                assertEquals(PeriodFlow.LIGHT, days.getValue(both).flow)
-
-                // Marking or unmarking here never changes a day another app wrote.
-                val edit = body.editPeriodDays(mapOf(fromHealthConnect to PeriodFlow.HEAVY), remove = setOf(both, markedOnly))
-                val after = body.allPeriodDays().associateBy { it.date }
-                assertNull(after.getValue(fromHealthConnect).flow)
-                assertEquals(PeriodSource.HEALTH_CONNECT, after.getValue(both).source)
-                assertTrue(markedOnly !in after)
-
-                body.undo(edit)
-                assertTrue(markedOnly in body.allPeriodDays().map { it.date })
-
-                assertEquals(listOf(markedOnly), body.deleteMarkedHere())
-                assertEquals(setOf(both, fromHealthConnect), body.allPeriodDays().map { it.date }.toSet())
+                assertEquals(PeriodFlow.HEAVY, days.getValue(marked).flow)
+                assertTrue(days.getValue(marked).markedHere)
+                assertEquals(listOf(marked), body.deleteMarkedHere())
             }
         } finally {
             database.close()

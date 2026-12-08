@@ -145,5 +145,7 @@ object LifeSignalsSchema {
         "CREATE TABLE IF NOT EXISTS `phone_days` (`date` INTEGER NOT NULL, `firstUnlockMin` INTEGER, `pickups` INTEGER, " +
             "`screenMin` INTEGER, `rainMm` REAL, `tempC` REAL, `wordsPerMin` REAL, PRIMARY KEY(`date`))",
         "CREATE TABLE IF NOT EXISTS `emotion_days` (`date` INTEGER NOT NULL, `label` TEXT NOT NULL, PRIMARY KEY(`date`))",
+        // Periods are logged in Kilasan only: days read from Health Connect go.
+        "DELETE FROM `period_days` WHERE `source` = 'health_connect'",
     )
 }

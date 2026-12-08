@@ -36,7 +36,6 @@ import org.junit.runner.RunWith
 import com.onedayonesecond.data.HealthDay
 import com.onedayonesecond.data.PeriodFlow
 import com.onedayonesecond.data.Workout
-import com.onedayonesecond.health.HcPeriodDay
 import java.io.File
 import java.time.LocalDate
 import java.time.LocalTime
@@ -240,8 +239,8 @@ class DemoSeed {
     }
 
     /**
-     * 3 August to 29 November: periods starting 3 Aug, 1 Sep, 30 Sep and 28 Oct from
-     * Health Connect and 26 Nov marked in Kilasan; workouts, active calories and steps
+     * 3 August to 29 November: periods starting 3 Aug, 1 Sep, 30 Sep, 28 Oct and 26 Nov,
+     * all logged in Kilasan; workouts, active calories and steps
      * as Health Connect would give them; and a mood on most days, a little lower on
      * period days and late in each cycle, so the cycle screens have something to show.
      */
@@ -258,8 +257,8 @@ class DemoSeed {
         val dates = generateSequence(first) { it.plusDays(1) }.takeWhile { !it.isAfter(today) }.toList()
         val hcStarts = listOf(LocalDate.of(2026, 8, 3), LocalDate.of(2026, 9, 1), LocalDate.of(2026, 9, 30), LocalDate.of(2026, 10, 28))
         val flows = listOf(PeriodFlow.MEDIUM, PeriodFlow.HEAVY, PeriodFlow.HEAVY, PeriodFlow.MEDIUM, PeriodFlow.LIGHT)
-        val periods = hcStarts.flatMapIndexed { n, start ->
-            (0..4).map { i -> start.plusDays(i.toLong()) to HcPeriodDay(flows[i], "cycle-app-$n") }
+        val periods = hcStarts.flatMap { start ->
+            (0..4).map { i -> start.plusDays(i.toLong()) to flows[i] }
         }.toMap()
         val allStarts = hcStarts + LocalDate.of(2026, 11, 26)
         fun cycleDay(date: LocalDate): Int {
@@ -301,7 +300,8 @@ class DemoSeed {
                 health += HealthDay(date, activeKcal = if (date == today) kcal / 3 else kcal, steps = if (date == today) steps / 3 else steps, readAt = 0)
             }
         }
-        container.body.replaceFromHealthConnect(first, today, health, workouts, periods)
+        container.body.replaceFromHealthConnect(first, today, health, workouts)
+        container.body.editPeriodDays(periods)
         container.body.editPeriodDays(
             mapOf(
                 LocalDate.of(2026, 11, 26) to PeriodFlow.MEDIUM,

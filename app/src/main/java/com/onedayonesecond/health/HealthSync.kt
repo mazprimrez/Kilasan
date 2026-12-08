@@ -2,7 +2,6 @@ package com.onedayonesecond.health
 
 import com.onedayonesecond.data.BodyRepository
 import com.onedayonesecond.data.JournalPrefs
-import com.onedayonesecond.journal.CycleCalculator
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.sync.Mutex
@@ -12,8 +11,9 @@ import java.time.LocalDate
 import java.time.ZoneId
 
 /**
- * Keeps Kilasan's copy of Health Connect up to date, and Health Connect's copy of the
- * period days marked in Kilasan. Runs when the app comes to the front and once a day
+ * Keeps Kilasan's copy of Health Connect up to date: workouts, active calories and steps,
+ * from Huawei Health first, then Health Sync. Periods are logged in Kilasan and never
+ * read from or written to Health Connect. Runs when the app comes to the front and once a day
  * in the background (where reading in the background was allowed). Safe to call often:
  * it reads only since the last time, plus a week, because apps like Health Sync write
  * workouts hours after they happened.
@@ -45,7 +45,7 @@ class HealthSync(
     /** [sync], unless the last one was less than [SYNC_EVERY_MS] ago. For each time the app comes to the front. */
     suspend fun syncIfDue(): Result {
         val last = prefs.lastHealthSyncAt.first()
-        if (last != null && now() - last < SYNC_EVERY_MS && prefs.periodPush.first() == null) return Result.DONE
+        if (last != null && now() - last < SYNC_EVERY_MS) return Result.DONE
         return sync(foreground = true)
     }
 
@@ -65,9 +65,7 @@ class HealthSync(
         val allowed = source.accessOf(granted)
         if (!allowed.any) return Result.NO_PERMISSION
         if (!foreground && !source.canReadInBackground(granted)) return Result.NOT_IN_BACKGROUND
-        val cycleOn = prefs.cycleEnabled.first()
-        // Period days are read only while the cycle is switched on.
-        val access = allowed.copy(cycle = allowed.cycle && cycleOn, writeCycle = allowed.writeCycle && cycleOn)
+        val access = allowed
 
         val zone = zone()
         val started = now()
@@ -86,12 +84,8 @@ class HealthSync(
                 val read = source.read(chunkFrom, chunkTo, access, zone)
                 val workouts = HealthDaysBuilder.workouts(read.sessions, zone)
                 val health = HealthDaysBuilder.days(chunkFrom, chunkTo, read.kcal, read.steps, started)
-                val periods = if (access.cycle) HealthDaysBuilder.periodDays(read.periods, read.flows, zone) else null
-                val replaced = body.replaceFromHealthConnect(chunkFrom, chunkTo, health, workouts, periods)
-                // Kilasan's own record for a day Health Connect now has from another app goes.
-                if (replaced.isNotEmpty()) prefs.addPeriodPush(replaced.min(), replaced.max())
+                body.replaceFromHealthConnect(chunkFrom, chunkTo, health, workouts)
             }
-            if (access.writeCycle) pushMarkedDays(zone)
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
@@ -103,32 +97,6 @@ class HealthSync(
         Result.DONE
     }
 
-    /**
-     * Writes the days marked in Kilasan that count (no period from Health Connect near
-     * them) to Health Connect, for the days waiting since the last time. The range grows
-     * to whole periods, so a period record is never cut in two.
-     */
-    private suspend fun pushMarkedDays(zone: ZoneId) {
-        val waiting = prefs.periodPush.first() ?: return
-        val all = body.allPeriodDays()
-        val counted = CycleCalculator.effective(all).keys
-        val marked = all.filter { it.markedHere && it.date in counted }.associate { it.date to it.flow }
-        var from = waiting.start.minusDays(2)
-        var to = waiting.endInclusive.plusDays(2)
-        for (run in HealthDaysBuilder.runs(marked.keys)) {
-            if (!run.endInclusive.isBefore(from) && !run.start.isAfter(to)) {
-                from = minOf(from, run.start)
-                to = maxOf(to, run.endInclusive)
-            }
-        }
-        val days = marked.filterKeys { !it.isBefore(from) && !it.isAfter(to) }
-        val ids = source.writeOwnPeriods(from, to, days, zone)
-        body.setRecordIds(all.filter { it.markedHere && !it.date.isBefore(from) && !it.date.isAfter(to) }.associate { it.date to ids[it.date] })
-        prefs.periodPushDone(waiting)
-    }
-
-    /** Marks [from]..[to] as changed in Kilasan, to be written to Health Connect on the next sync. */
-    suspend fun periodDaysChanged(from: LocalDate, to: LocalDate) = prefs.addPeriodPush(from, to)
 
     companion object {
         /** How far back the first read goes. Health Connect gives only 30 days unless reading history was allowed. */

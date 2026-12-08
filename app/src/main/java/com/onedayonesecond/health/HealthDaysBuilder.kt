@@ -33,6 +33,31 @@ data class HcPeriodDay(val flow: PeriodFlow?, val recordId: String)
  */
 object HealthDaysBuilder {
 
+    /**
+     * The only apps read, in order: Huawei Health first, then Health Sync. Every other
+     * app is ignored (docs/KILASAN_LIFE_SIGNALS_PROMPT.md, Periods and Health Connect).
+     */
+    const val HUAWEI_HEALTH = "com.huawei.health"
+    const val HEALTH_SYNC = "nl.appyhapps.healthsync"
+    val SOURCES = listOf(HUAWEI_HEALTH, HEALTH_SYNC)
+
+    /** Each day's sessions from the first source in [SOURCES] that has any that day; other apps never. */
+    fun fromPreferredSource(sessions: List<Session>, zone: ZoneId): List<Session> =
+        sessions.filter { it.source in SOURCES }
+            .groupBy { it.span.start.atZone(zone).toLocalDate() }
+            .flatMap { (_, day) ->
+                val source = SOURCES.first { s -> day.any { it.source == s } }
+                day.filter { it.source == source }
+            }
+
+    /** Each day's total from the first source in [SOURCES] with more than zero that day. */
+    fun <T : Number> preferredTotals(bySource: Map<String, Map<LocalDate, T>>): Map<LocalDate, T> {
+        val dates = bySource.values.flatMap { it.keys }.toSortedSet()
+        return dates.mapNotNull { date ->
+            SOURCES.firstNotNullOfOrNull { s -> bySource[s]?.get(date)?.takeIf { it.toDouble() > 0 } }?.let { date to it }
+        }.toMap()
+    }
+
     /** Workouts on the day they started in the phone's time zone, overlaps removed. */
     fun workouts(sessions: List<Session>, zone: ZoneId): List<Workout> =
         withoutOverlaps(sessions) { it.span }.map {

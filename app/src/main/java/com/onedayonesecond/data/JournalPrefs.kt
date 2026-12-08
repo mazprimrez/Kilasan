@@ -152,34 +152,6 @@ class JournalPrefs(context: Context) {
         dataStore.edit { if (it[HEALTH_CONNECT_SINCE] == null) it[HEALTH_CONNECT_SINCE] = date.toEpochDay() }
     }
 
-    /**
-     * The days whose hand-marked periods still have to be written to Health Connect,
-     * or null when it is up to date.
-     */
-    val periodPush: Flow<ClosedRange<LocalDate>?> = safeData.map { prefs ->
-        val from = prefs[PERIOD_PUSH_FROM] ?: return@map null
-        val to = prefs[PERIOD_PUSH_TO] ?: return@map null
-        LocalDate.ofEpochDay(from)..LocalDate.ofEpochDay(to)
-    }
-
-    /** Adds [from]..[to] to the days waiting to be written to Health Connect. */
-    suspend fun addPeriodPush(from: LocalDate, to: LocalDate) {
-        dataStore.edit {
-            it[PERIOD_PUSH_FROM] = minOf(it[PERIOD_PUSH_FROM] ?: Long.MAX_VALUE, from.toEpochDay())
-            it[PERIOD_PUSH_TO] = maxOf(it[PERIOD_PUSH_TO] ?: Long.MIN_VALUE, to.toEpochDay())
-        }
-    }
-
-    /** Called once [range] was written; days added meanwhile stay waiting. */
-    suspend fun periodPushDone(range: ClosedRange<LocalDate>) {
-        dataStore.edit {
-            if (it[PERIOD_PUSH_FROM] == range.start.toEpochDay() && it[PERIOD_PUSH_TO] == range.endInclusive.toEpochDay()) {
-                it.remove(PERIOD_PUSH_FROM)
-                it.remove(PERIOD_PUSH_TO)
-            }
-        }
-    }
-
     /** When Health Connect was last read, in epoch milliseconds. Null before the first read. */
     val lastHealthSyncAt: Flow<Long?> = safeData.map { it[LAST_HEALTH_SYNC_AT] }
 
@@ -317,8 +289,6 @@ class JournalPrefs(context: Context) {
         private val WORKOUT_ICON = booleanPreferencesKey("workout_icon")
         private val HEALTH_LINE = booleanPreferencesKey("health_line")
         private val HEALTH_CONNECT_SINCE = longPreferencesKey("health_connect_since")
-        private val PERIOD_PUSH_FROM = longPreferencesKey("period_push_from")
-        private val PERIOD_PUSH_TO = longPreferencesKey("period_push_to")
         private val LAST_HEALTH_SYNC_AT = longPreferencesKey("last_health_sync_at_v8")
         private const val DRAFT_PREFIX = "thought_draft_"
         private val NAME = stringPreferencesKey("name")
