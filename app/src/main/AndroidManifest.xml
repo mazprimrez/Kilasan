@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
-<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
 
     <uses-permission android:name="android.permission.CAMERA" />
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
@@ -8,6 +9,10 @@
     <!-- Only used by the opt-in Google Drive backup. Nothing is sent unless the
          user taps "Back up" and signs in. -->
     <uses-permission android:name="android.permission.INTERNET" />
+    <!-- Phone use (first unlock, pickups, screen time). Granted by the user in Settings, only after the switch. -->
+    <uses-permission
+        android:name="android.permission.PACKAGE_USAGE_STATS"
+        tools:ignore="ProtectedPermissions" />
 
     <!-- Pre-Q there is no scoped storage, so writing the compiled reel into
          MediaStore still needs the legacy write permission. -->

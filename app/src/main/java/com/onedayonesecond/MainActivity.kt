@@ -39,6 +39,8 @@ class MainActivity : ComponentActivity() {
         // unless Health Connect is switched on, and at most every 15 minutes.
         val container = (application as OneDayApp).container
         container.appScope.launch { container.healthSync.syncIfDue() }
+        // Phone use, weather and speech pace for the last days, at most every few hours.
+        container.appScope.launch { runCatching { container.phoneSignals.refreshIfDue() } }
     }
 
     companion object {

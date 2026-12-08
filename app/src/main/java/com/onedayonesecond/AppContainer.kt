@@ -83,6 +83,7 @@ class AppContainer(context: Context) {
         com.onedayonesecond.data.LifeSignalsRepository(database.lifeSignalsDao(), topics, journal, lifeSignalsPrefs)
     }
     val entryTagger by lazy { EntryTagger(journal, ai, topics, lifeSignals) }
+    val phoneSignals by lazy { com.onedayonesecond.signals.PhoneSignals(appContext, lifeSignals, journal) }
 
     /** A place picked in Set my home's picker for a topic being added, handed back to Topics to track. */
     @Volatile
