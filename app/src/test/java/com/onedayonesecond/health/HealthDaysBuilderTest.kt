@@ -88,4 +88,27 @@ class HealthDaysBuilderTest {
         assertEquals(listOf(d(3)..d(5), d(9)..d(9)), runs)
         assertTrue(HealthDaysBuilder.runs(emptyList()).isEmpty())
     }
+
+    @Test
+    fun `workouts come from Huawei Health first, then Health Sync, and never another app`() {
+        val sessions = listOf(
+            Session("a", span(14, 7, 14, 8), "Running", HealthDaysBuilder.HUAWEI_HEALTH),
+            Session("b", span(14, 7, 14, 8), "Running", HealthDaysBuilder.HEALTH_SYNC),
+            Session("c", span(15, 7, 15, 8), "Yoga", HealthDaysBuilder.HEALTH_SYNC),
+            Session("d", span(16, 7, 16, 8), "Walking", "com.google.android.apps.fitness"),
+        )
+        val kept = HealthDaysBuilder.fromPreferredSource(sessions, zone).map { it.id }
+        assertEquals(listOf("a", "c"), kept.sorted())
+    }
+
+    @Test
+    fun `each day's totals come from the first source with any`() {
+        val totals = HealthDaysBuilder.preferredTotals(
+            mapOf(
+                HealthDaysBuilder.HUAWEI_HEALTH to mapOf(d(14) to 300.0, d(15) to 0.0),
+                HealthDaysBuilder.HEALTH_SYNC to mapOf(d(14) to 280.0, d(15) to 120.0),
+            ),
+        )
+        assertEquals(mapOf(d(14) to 300.0, d(15) to 120.0), totals)
+    }
 }

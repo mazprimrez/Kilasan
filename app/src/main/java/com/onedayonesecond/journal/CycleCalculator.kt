@@ -120,22 +120,8 @@ object CycleCalculator {
     /** A day marked by hand is ignored when Health Connect has a period day this close to it. */
     const val HAND_MARK_DISTANCE = 7L
 
-    /**
-     * The period days that count: every day from Health Connect, and days marked in
-     * Kilasan only where Health Connect has no period within a week of them, so a cycle
-     * Health Connect knows about is never changed by a hand mark.
-     */
-    fun effective(days: Collection<PeriodDay>): Map<LocalDate, PeriodFlow?> {
-        val hcDates = days.filter { it.source == PeriodSource.HEALTH_CONNECT }.map { it.date }
-        return days.filter { day ->
-            day.source == PeriodSource.HEALTH_CONNECT ||
-                hcDates.none { abs(ChronoUnit.DAYS.between(it, day.date)) <= HAND_MARK_DISTANCE }
-        }.associate { it.date to it.flow }
-    }
-
-    /** Whether Health Connect has a period day close enough to [date] that a hand mark there would not count. */
-    fun healthConnectCovers(date: LocalDate, days: Collection<PeriodDay>): Boolean =
-        days.any { it.source == PeriodSource.HEALTH_CONNECT && abs(ChronoUnit.DAYS.between(it.date, date)) <= HAND_MARK_DISTANCE }
+    /** The period days that count: every day logged in Kilasan, the only source of periods. */
+    fun effective(days: Collection<PeriodDay>): Map<LocalDate, PeriodFlow?> = days.associate { it.date to it.flow }
 
     /** Runs of period days, oldest first; a gap of one day stays inside the period. */
     fun periods(dates: Collection<LocalDate>): List<Period> {

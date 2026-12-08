@@ -23,7 +23,9 @@ Answer with `tags`: one item per entry, with its `entryId` (the entry's `id`) an
    Good: an entry "Begadang lagi benerin app-nya, stayed up fixing the app again" with tracked topics "Work" and "Family" gets `{"name": "Side projects", "quote": "stayed up fixing the app again"}`.
    Bad: `{"name": "Coding late", "quote": "I stayed up late fixing my app"}` (not their words), `{"name": "Work", …}` (a tracked topic), `{"name": "Morning run", …}` (movement, a habit), `{"name": "Raka", …}` (a person).
 
-When there is no `topics` list, answer `themes` as an empty list or leave it out.
+5. `felt`, only when the document has `topics`: how the entry's own words sound, one of `calm`, `tired` or `cheerful`, or `none` when none of them clearly fits. Judge only the words of that entry, not what happened in it: "capek banget, pengen tidur" is `tired`; "seneng banget hari ini" is `cheerful`; "pelan-pelan aja, santai" is `calm`; a plain list of what they did is `none`. This is never a mood score and never a diagnosis. When unsure, `none`.
+
+When there is no `topics` list, answer `themes` as an empty list or leave it out, and leave out `felt`.
 
 Keep the vocabulary consistent. When a habit, person or (without a `topics` list) topic is already in `vocabulary`, use that exact spelling ("Work", not "Working" or "Kerjaan" when "Work" is there). When an entry uses another name for someone already in `people` and it is clearly the same person ("Ma" for "Mama", "Ibu" when they always call their mother "Mama"), use the vocabulary's name. When you are not sure it is the same person, keep the name as written. Add a new name only for something not yet there.
 

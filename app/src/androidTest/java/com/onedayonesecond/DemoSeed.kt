@@ -36,8 +36,8 @@ import org.junit.runner.RunWith
 import com.onedayonesecond.data.HealthDay
 import com.onedayonesecond.data.PeriodFlow
 import com.onedayonesecond.data.Workout
-import com.onedayonesecond.health.HcPeriodDay
 import java.io.File
+import kotlinx.coroutines.flow.first
 import java.time.LocalDate
 import java.time.LocalTime
 import java.time.ZoneId
@@ -240,8 +240,8 @@ class DemoSeed {
     }
 
     /**
-     * 3 August to 29 November: periods starting 3 Aug, 1 Sep, 30 Sep and 28 Oct from
-     * Health Connect and 26 Nov marked in Kilasan; workouts, active calories and steps
+     * 3 August to 29 November: periods starting 3 Aug, 1 Sep, 30 Sep, 28 Oct and 26 Nov,
+     * all logged in Kilasan; workouts, active calories and steps
      * as Health Connect would give them; and a mood on most days, a little lower on
      * period days and late in each cycle, so the cycle screens have something to show.
      */
@@ -258,8 +258,8 @@ class DemoSeed {
         val dates = generateSequence(first) { it.plusDays(1) }.takeWhile { !it.isAfter(today) }.toList()
         val hcStarts = listOf(LocalDate.of(2026, 8, 3), LocalDate.of(2026, 9, 1), LocalDate.of(2026, 9, 30), LocalDate.of(2026, 10, 28))
         val flows = listOf(PeriodFlow.MEDIUM, PeriodFlow.HEAVY, PeriodFlow.HEAVY, PeriodFlow.MEDIUM, PeriodFlow.LIGHT)
-        val periods = hcStarts.flatMapIndexed { n, start ->
-            (0..4).map { i -> start.plusDays(i.toLong()) to HcPeriodDay(flows[i], "cycle-app-$n") }
+        val periods = hcStarts.flatMap { start ->
+            (0..4).map { i -> start.plusDays(i.toLong()) to flows[i] }
         }.toMap()
         val allStarts = hcStarts + LocalDate.of(2026, 11, 26)
         fun cycleDay(date: LocalDate): Int {
@@ -301,7 +301,8 @@ class DemoSeed {
                 health += HealthDay(date, activeKcal = if (date == today) kcal / 3 else kcal, steps = if (date == today) steps / 3 else steps, readAt = 0)
             }
         }
-        container.body.replaceFromHealthConnect(first, today, health, workouts, periods)
+        container.body.replaceFromHealthConnect(first, today, health, workouts)
+        container.body.editPeriodDays(periods)
         container.body.editPeriodDays(
             mapOf(
                 LocalDate.of(2026, 11, 26) to PeriodFlow.MEDIUM,
@@ -327,6 +328,44 @@ class DemoSeed {
             val wobble = listOf(0, 0, -1, 1, 0, 0, -1)[i % 7]
             container.journal.setMood(date, Mood.entries[(base + movedBonus + wobble).coerceIn(0, 4)])
         }
+        seedSignals(container, dates)
+    }
+
+    /**
+     * Life signals for the same days: first unlock, screen time and rain, a little later and
+     * wetter on lower-mood days, and how the words felt; a home so weather is on.
+     */
+    private suspend fun seedSignals(container: AppContainer, dates: List<LocalDate>) {
+        val moods = container.journal.observeMetaBetween(dates.first(), dates.last()).first()
+            .mapNotNull { m -> m.mood?.let { m.date to it } }.toMap()
+        container.lifeSignalsPrefs.setHome(-6.2, 106.8, 200)
+        val phone = dates.mapIndexed { i, date ->
+            val low = (moods[date]?.score ?: 3) <= 2
+            com.onedayonesecond.data.PhoneDay(
+                date = date,
+                firstUnlockMin = if (low) 9 * 60 + 20 + (i * 7) % 50 else 6 * 60 + 40 + (i * 11) % 45,
+                pickups = 40 + (i * 13) % 60,
+                screenMin = 150 + (i * 29) % 200 + if (low) 60 else 0,
+                rainMm = when {
+                    i % 4 == 0 -> 0f
+                    low && i % 3 == 0 -> 8f + i % 10
+                    i % 5 == 1 -> 2f
+                    else -> 0f
+                },
+                tempC = 27f + (i % 5),
+                wordsPerMin = 120f + (i % 30),
+            )
+        }
+        container.lifeSignals.savePhoneDays(phone)
+        container.lifeSignals.setEmotionDays(
+            moods.mapValues { (_, mood) ->
+                when (mood) {
+                    Mood.GREAT, Mood.GOOD -> com.onedayonesecond.data.Felt.CHEERFUL
+                    Mood.NEUTRAL -> com.onedayonesecond.data.Felt.CALM
+                    else -> com.onedayonesecond.data.Felt.TIRED
+                }
+            },
+        )
     }
 
     /** The tags /tag would give this entry, stored against its words as they are. */

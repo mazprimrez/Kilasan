@@ -18,6 +18,8 @@ class EntryTagger(
     private val journal: JournalRepository,
     private val ai: JournalAi,
     private val topics: TopicRepository,
+    /** Where the day's felt estimate goes. Null in tests that only tag. */
+    private val signals: com.onedayonesecond.data.LifeSignalsRepository? = null,
 ) {
 
     /** How many entries with words there are, and how many have tags for their words as they are. */
@@ -56,21 +58,37 @@ class EntryTagger(
         val batch = pending().take(TagRequest.MAX_ENTRIES)
         if (batch.isEmpty()) return 0
         val hashes = batch.associate { it.id to TagHash.of(it.text)!! }
-        val tracked = topics.tracked()
+        val tracked = topics.forTagger()
         val reply = ai.tag(TagRequest.build(batch, journal.vocabulary(), tracked))
         val tags = TagRequest.parse(reply, hashes.keys, tracked)
         var stored = 0
+        val estimateFelt = signals?.prefs?.current()?.estimateFelt ?: false
+        val dates = HashSet<java.time.LocalDate>()
         for ((id, set) in tags) {
             // The words may have changed while the request was out; those tags would describe old words.
             val now = journal.entry(id) ?: continue
             if (TagHash.of(now.text) != hashes[id]) continue
             // A theme's quote must be the entry's own words.
             val words = squash(now.text.orEmpty())
-            val checked = set.copy(themes = set.themes.filter { squash(it.quote) in words })
+            val checked = set.copy(
+                themes = set.themes.filter { squash(it.quote) in words },
+                // "Estimate how it felt" off: nothing is collected.
+                felt = set.felt.takeIf { estimateFelt },
+            )
             journal.setTags(id, checked, hashes.getValue(id))
+            dates += now.date
             stored++
         }
+        if (estimateFelt) refreshEmotionDays(dates)
         return stored
+    }
+
+    /** Each day's label from its entries' estimates, worked out again for [dates]. */
+    private suspend fun refreshEmotionDays(dates: Set<java.time.LocalDate>) {
+        val signals = signals ?: return
+        if (dates.isEmpty()) return
+        val felt = journal.feltBetween(dates.min(), dates.max())
+        signals.setEmotionDays(dates.associateWith { FeltRules.dayLabel(felt[it].orEmpty()) })
     }
 
     private fun squash(text: String) = text.lowercase().replace(Regex("\\s+"), " ").trim()

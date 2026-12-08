@@ -76,14 +76,23 @@ class AppContainer(context: Context) {
     val backendAuth by lazy { BackendAuth(appContext) }
     val ai: JournalAi by lazy { BackendJournalAi(BuildConfig.JOURNAL_BACKEND_URL, backendAuth) }
     val entryProcessor by lazy { EntryProcessor(journal, ai) }
-    val journalActions by lazy { JournalActions(appContext, journal, places, entryProcessor, appScope) }
+    val journalActions by lazy { JournalActions(appContext, journal, places, entryProcessor, appScope) { lifeSignals } }
     val topics by lazy { TopicRepository(database.topicDao(), journal) }
-    val entryTagger by lazy { EntryTagger(journal, ai, topics) }
+    val lifeSignalsPrefs by lazy { com.onedayonesecond.data.LifeSignalsPrefs(appContext) }
+    val lifeSignals by lazy {
+        com.onedayonesecond.data.LifeSignalsRepository(database.lifeSignalsDao(), topics, journal, lifeSignalsPrefs)
+    }
+    val entryTagger by lazy { EntryTagger(journal, ai, topics, lifeSignals) }
+    val phoneSignals by lazy { com.onedayonesecond.signals.PhoneSignals(appContext, lifeSignals, journal) }
+
+    /** A place picked in Set my home's picker for a topic being added, handed back to Topics to track. */
+    @Volatile
+    var pickedPlace: com.onedayonesecond.data.Home? = null
     val body by lazy { BodyRepository(database.bodyDao(), { block -> database.withTransaction { block() } }) }
     val healthConnect by lazy { HealthConnectSource(appContext) }
     val healthSync by lazy { HealthSync(healthConnect, body, journalPrefs) }
     val bodySource by lazy { BodySource(body, journalPrefs) }
-    val periodMarks by lazy { PeriodMarks(body, healthSync, messages, appScope) }
+    val periodMarks by lazy { PeriodMarks(body, messages, appScope) }
     val recapGenerator by lazy { RecapGenerator(repository, journal, ai, journalPrefs, bodySource, healthSync) }
     val summarySoFar by lazy { SummarySoFar(journal, recapGenerator, ai, journalPrefs, database.soFarDao()) }
     val bookLookup by lazy { BookLookup(newScratchFile = storage::newScratchFile) }
@@ -110,5 +119,5 @@ class AppContainer(context: Context) {
     val clipThumbnails by lazy { ClipThumbnails() }
     val driveAuth by lazy { DriveAuth(appContext) }
     val pendingDriveRemovals by lazy { PendingDriveRemovals(appContext) }
-    val driveBackup by lazy { DriveBackup(repository, pendingDriveRemovals, journal, books, pendingBookRemovals, body) { healthSync.periodDaysChanged(it, it) } }
+    val driveBackup by lazy { DriveBackup(repository, pendingDriveRemovals, journal, books, pendingBookRemovals, body) { } }
 }

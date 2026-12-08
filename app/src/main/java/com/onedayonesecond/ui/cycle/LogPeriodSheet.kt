@@ -59,14 +59,13 @@ fun LogPeriodSheet(
     onDismiss: () -> Unit,
 ) {
     val existing = remember(periodDays) { periodDays.associateBy { it.date } }
-    val locked = remember(periodDays) { periodDays.filter { !it.markedHere }.map { it.date }.toSet() }
     var selected by remember { mutableStateOf(periodDays.map { it.date }.toSet()) }
     var flow by remember { mutableStateOf(existing[date]?.flow) }
     val days = (13L downTo 0L).map { date.minusDays(it) }
     val locale = Locale.getDefault()
 
     val draft = remember(selected, flow) {
-        val base = periodDays.filter { it.date in selected || !it.markedHere }.associateBy { it.date }.toMutableMap()
+        val base = periodDays.filter { it.date in selected }.associateBy { it.date }.toMutableMap()
         selected.filter { it !in base }.forEach { base[it] = PeriodDay(it, null, null, PeriodSource.KILASAN, 0) }
         base.values.toList()
     }
@@ -75,7 +74,6 @@ fun LogPeriodSheet(
     val title = "${date.dayOfWeek.getDisplayName(TextStyle.FULL, locale)}, ${date.dayOfMonth} ${date.month.getDisplayName(TextStyle.FULL, locale)}" +
         (info?.let { " · cycle day ${it.cycleDay}" } ?: "")
     val onDay = date in selected
-    val dayLocked = date in locked
 
     AppSheet(onDismiss = onDismiss, title = "Period", meta = title) {
         Column(Modifier.padding(horizontal = ScreenPadding)) {
@@ -85,10 +83,9 @@ fun LogPeriodSheet(
                 color = Palette.Ink,
             )
             Row(Modifier.padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Chip("Yes", onDay, { selected = selected + date }, enabled = !dayLocked)
-                Chip("No, it ended", !onDay, { selected = selected - date }, enabled = !dayLocked)
+                Chip("Yes", onDay, { selected = selected + date })
+                Chip("No, it ended", !onDay, { selected = selected - date })
             }
-            if (dayLocked) SmallText("From Health Connect. Change it in your cycle app.", Modifier.padding(top = 6.dp))
 
             Text("Flow (optional)", style = AppType.Heading, color = Palette.Ink, modifier = Modifier.padding(top = 20.dp))
             Row(Modifier.padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -97,7 +94,6 @@ fun LogPeriodSheet(
                         f.label.replaceFirstChar { it.uppercase() },
                         flow == f && onDay,
                         { flow = if (flow == f) null else f; selected = selected + date },
-                        enabled = !dayLocked,
                     )
                 }
             }
@@ -108,7 +104,7 @@ fun LogPeriodSheet(
                 Row(Modifier.fillMaxWidth().padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     week.forEach { d ->
                         val on = d in selected
-                        val fixed = d in locked || d.isAfter(today)
+                        val fixed = d.isAfter(today)
                         val name = "${d.dayOfWeek.getDisplayName(TextStyle.FULL, locale)} ${d.dayOfMonth} ${d.month.getDisplayName(TextStyle.FULL, locale)}"
                         Column(
                             Modifier
@@ -119,7 +115,6 @@ fun LogPeriodSheet(
                                 .clearAndSetSemantics {
                                     contentDescription = name
                                     stateDescription = when {
-                                        on && d in locked -> "Period day, from Health Connect"
                                         on -> "Period day"
                                         else -> "Not a period day"
                                     }
@@ -162,7 +157,7 @@ fun LogPeriodSheet(
                 QuietButton("Cancel", onDismiss)
                 RoseButton("Save", {
                     val before = periodDays.filter { it.markedHere }.map { it.date }.toSet()
-                    val add = (selected - locked).associateWith { d ->
+                    val add = selected.associateWith { d ->
                         if (d == date) flow else existing[d]?.flow
                     }.filter { (d, f) -> d !in before || existing[d]?.flow != f }
                     val remove = before - selected

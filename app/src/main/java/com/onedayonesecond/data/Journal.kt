@@ -140,6 +140,8 @@ data class EntryTag(
         const val KIND_PERSON = "person"
         /** Something the entry is about that no tracked topic covers; it may become a suggestion. */
         const val KIND_THEME = "theme"
+        /** How the entry's words felt: "Calm", "Tired" or "Cheerful". Shown apart from mood, never a mood. */
+        const val KIND_FELT = "felt"
         const val KIND_NONE = "none"
     }
 }

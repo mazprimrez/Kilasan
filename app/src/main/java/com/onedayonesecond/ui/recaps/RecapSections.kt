@@ -172,6 +172,7 @@ internal fun WeekGrid(state: RecapUiState, p: Patterns, letter: RecapLetter?, li
         if (p.topics.isNotEmpty()) groups += "Topics" to p.topics.map { dotRow(it.name, it.days.toSet(), dates) }
         if (p.people.isNotEmpty()) groups += "People" to p.people.map { dotRow(it.name, it.days.toSet(), dates) }
         if (body != null) groups += "Your body" to weekBodyRows(body, dates, ::weekday)
+        aroundYouRows(state.signals, dates, ::weekday).takeIf { it.isNotEmpty() }?.let { groups += "Around you" to it }
         GlanceTable(dates, groups) { date, modifier ->
             val clip = state.clips[date]
             val mood = state.moods[date]
@@ -200,7 +201,7 @@ internal fun WeekGrid(state: RecapUiState, p: Patterns, letter: RecapLetter?, li
             val lines = letter?.bodyLines?.takeIf { it.isNotEmpty() }?.let { it + listOfNotNull(BodyWords.cycleLine(body.cycle)) }
                 ?: BodyWords.weekLines(body)
             lines.forEach { Text(it, style = AppType.Meta, color = Palette.Ink, modifier = Modifier.padding(top = 12.dp)) }
-            if (body.hasCycle || body.cycle.isNotEmpty()) LinkRow("See your cycle and mood", links.cycle, Modifier.padding(top = 4.dp))
+            if (body.hasCycle || body.cycle.isNotEmpty()) LinkRow("See your cycle", links.cycle, Modifier.padding(top = 4.dp))
         }
         val clips = state.clips.size
         if (clips > 0) {

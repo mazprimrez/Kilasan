@@ -64,7 +64,6 @@ import com.onedayonesecond.ui.day.WriteScreen
 import com.onedayonesecond.ui.gallery.GalleryDayScreen
 import com.onedayonesecond.ui.home.HomeScreen
 import com.onedayonesecond.ui.home.RecentlyDeletedScreen
-import com.onedayonesecond.ui.cycle.CycleScreen
 import com.onedayonesecond.ui.recaps.PixelsScreen
 import com.onedayonesecond.ui.recaps.RecapScreen
 import com.onedayonesecond.ui.recaps.RecapsScreen
@@ -217,7 +216,6 @@ private fun androidx.navigation.NavGraphBuilder.destinations(
         RecapsScreen(
             onOpenRecap = { nav.navigate(Routes.recap(it)) },
             onOpenPixels = { nav.navigate(Routes.pixels(it)) },
-            onOpenCycle = { nav.navigate(Routes.CYCLE) },
             onSettings = { nav.navigate(Routes.SETTINGS) },
         )
     }
@@ -301,7 +299,15 @@ private fun androidx.navigation.NavGraphBuilder.destinations(
     }
 
     screen(Routes.TOPICS, padding) {
-        TopicsScreen(onBack = { nav.popBackStack() })
+        TopicsScreen(
+            onBack = { nav.popBackStack() },
+            onSetHome = { nav.navigate(Routes.place(Routes.PLACE_HOME)) },
+            onPickPlace = { nav.navigate(Routes.place(it)) },
+        )
+    }
+
+    screen(Routes.PLACE_PATTERN, padding, listOf(navArgument(Routes.ARG_TOPIC) { type = NavType.LongType })) {
+        com.onedayonesecond.ui.settings.PlaceScreen(onBack = { nav.popBackStack() })
     }
 
     screen(Routes.REEL_TEXT, padding) {
@@ -324,7 +330,7 @@ private fun androidx.navigation.NavGraphBuilder.destinations(
         RecentlyDeletedScreen(onBack = { nav.popBackStack() })
     }
 
-    screen(Routes.DAY_PATTERN, padding, dateArg) {
+    screen(Routes.DAY_PATTERN, padding, dateArg) { entry ->
         DayScreen(
             onBack = { nav.popBackStack() },
             onRecord = { nav.navigate(Routes.camera(it)) },
@@ -334,7 +340,8 @@ private fun androidx.navigation.NavGraphBuilder.destinations(
             onDraw = { nav.navigate(Routes.pen(it)) },
             onMoved = ::showDay,
             onOpenBook = { nav.navigate(Routes.book(it)) },
-            onOpenCycle = { nav.navigate(Routes.CYCLE) },
+            onOpenCycle = { nav.navigate(Routes.cycle(entry.date())) },
+            onOpenTopics = { nav.navigate(Routes.TOPICS) },
         )
     }
 
@@ -416,13 +423,8 @@ private fun androidx.navigation.NavGraphBuilder.destinations(
             onOpenPixels = { nav.navigate(Routes.pixels(it)) },
             onWrite = { nav.navigate(Routes.write(it)) },
             onOpenSettings = { nav.navigate(Routes.SETTINGS) },
-            onOpenCycle = { nav.navigate(Routes.CYCLE) },
             onOpenTopics = { nav.navigate(Routes.TOPICS) },
         )
-    }
-
-    screen(Routes.CYCLE, padding) {
-        CycleScreen(onBack = { nav.popBackStack() }, onOpenDay = { nav.navigate(Routes.day(it)) })
     }
 
     screen(

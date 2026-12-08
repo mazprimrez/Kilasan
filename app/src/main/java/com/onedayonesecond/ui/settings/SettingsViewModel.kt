@@ -51,7 +51,7 @@ data class HealthSettings(
     /** Days marked in Kilasan, for the delete button. */
     val markedHere: Int = 0,
 ) {
-    /** "Connected. Reads workouts, active calories, steps and periods", or why not. */
+    /** "Connected. Reads workouts, active calories and steps", or why not. */
     val summary: String
         get() = when {
             status != HealthConnectStatus.AVAILABLE -> "Health Connect isn't available on this phone"
@@ -61,7 +61,6 @@ data class HealthSettings(
                     "workouts".takeIf { access.workouts },
                     "active calories".takeIf { access.kcal },
                     "steps".takeIf { access.steps },
-                    "periods".takeIf { access.cycle },
                 )
                 "Connected. Reads ${com.onedayonesecond.journal.PatternsWords.names(reads)}"
             }

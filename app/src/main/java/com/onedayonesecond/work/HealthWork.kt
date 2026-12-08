@@ -26,6 +26,27 @@ object HealthWork {
     }
 }
 
+/** Fills the last days' phone use, weather and speech pace once a day, so a week's recap has them. */
+object SignalsWork {
+
+    private const val DAILY = "life_signals_daily"
+
+    fun scheduleDaily(context: Context) {
+        val request = PeriodicWorkRequestBuilder<SignalsWorker>(Duration.ofDays(1)).build()
+        WorkManager.getInstance(context).enqueueUniquePeriodicWork(DAILY, ExistingPeriodicWorkPolicy.KEEP, request)
+    }
+}
+
+@UnstableApi
+class SignalsWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
+
+    override suspend fun doWork(): Result {
+        val container = (applicationContext as OneDayApp).container
+        runCatching { container.phoneSignals.refresh() }
+        return Result.success()
+    }
+}
+
 @UnstableApi
 class HealthSyncWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
 

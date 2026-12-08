@@ -38,7 +38,7 @@ abstract class TagDao {
 
     /** Every name used so far, most used first, so the model keeps spelling them the same way. */
     @Query(
-        "SELECT kind, value FROM entry_tags WHERE kind != 'none' GROUP BY kind, value " +
+        "SELECT kind, value FROM entry_tags WHERE kind NOT IN ('none', 'felt') GROUP BY kind, value " +
             "ORDER BY COUNT(*) DESC, value ASC",
     )
     abstract suspend fun vocabulary(): List<KindValue>
@@ -55,6 +55,16 @@ abstract class TagDao {
 
     @Query("DELETE FROM entry_tags WHERE entryId = :entryId")
     abstract suspend fun deleteTagsOf(entryId: Long)
+
+    /** Each entry's felt estimate between [start] and [end], oldest entry first. */
+    @Query(
+        "SELECT e.date AS date, t.value AS value FROM entry_tags t JOIN entries e ON e.id = t.entryId " +
+            "WHERE t.kind = 'felt' AND e.date BETWEEN :start AND :end ORDER BY e.date, e.createdAt",
+    )
+    abstract suspend fun feltBetween(start: LocalDate, end: LocalDate): List<DatedValue>
+
+    @Query("DELETE FROM entry_tags WHERE kind = 'felt'")
+    abstract suspend fun deleteFelt()
 
     @Query("DELETE FROM entries WHERE id = :entryId")
     protected abstract suspend fun deleteEntryRow(entryId: Long)
@@ -75,3 +85,5 @@ abstract class TagDao {
 }
 
 data class KindValue(val kind: String, val value: String)
+
+data class DatedValue(val date: LocalDate, val value: String)

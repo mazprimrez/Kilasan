@@ -29,7 +29,8 @@ fun AppContainer.observePatterns(period: RecapPeriod, today: LocalDate): Flow<Pa
         journal.observeMetaBetween(from, to),
         journal.observeTagsBetween(from, to),
         journalPrefs.showPeopleInPatterns,
-    ) { entries, metas, tags, showPeople ->
+        lifeSignals.observeTickedDays(from, to),
+    ) { entries, metas, tags, showPeople, ticked ->
         calculator.calculate(
             period,
             today,
@@ -38,6 +39,7 @@ fun AppContainer.observePatterns(period: RecapPeriod, today: LocalDate): Flow<Pa
                 moods = metas.mapNotNull { m -> m.mood?.let { m.date to it } }.toMap(),
                 places = metas.mapNotNull { m -> m.placeName?.let { m.date to it } }.toMap(),
                 tags = tags,
+                ticks = ticked.mapKeys { it.key.name },
             ),
             includePeople = showPeople,
         )

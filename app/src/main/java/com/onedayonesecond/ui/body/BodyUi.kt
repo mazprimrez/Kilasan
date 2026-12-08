@@ -184,25 +184,31 @@ fun MoodAxisFaces(modifier: Modifier = Modifier) {
 fun MoodTrackCell(average: MoodAverage?, usual: MoodAverage, modifier: Modifier = Modifier) {
     if (average == null) {
         Box(modifier, contentAlignment = Alignment.CenterStart) {
-            Text("Too few days to show", style = AppType.Small, color = Palette.Muted, modifier = Modifier.padding(start = TrackInset))
+            Text("Too few days", style = AppType.Small, color = Palette.Muted, modifier = Modifier.padding(start = TrackInset))
         }
         return
     }
+    // A 24 dp BlushTint pill, a 1 dp rule at the usual mood, a 16 dp dot: filled Rose above, hollow Muted below.
     Canvas(modifier.heightIn(min = 24.dp)) {
         val left = TrackInset.toPx()
         val width = size.width - left * 2
         val mid = size.height / 2
+        val pill = 24.dp.toPx()
         val usualX = left + width * trackFraction(usual.average)
         val dotX = left + width * trackFraction(average.average)
         val above = average.average > usual.average
-        drawLine(Palette.Hairline, Offset(left, mid), Offset(left + width, mid), 2.dp.toPx())
-        drawLine(Palette.Ink, Offset(usualX, 0f), Offset(usualX, size.height), 1.dp.toPx())
-        drawLine(if (above) Palette.Rose else Palette.Muted, Offset(usualX, mid), Offset(dotX, mid), 2.dp.toPx())
+        drawRoundRect(
+            Palette.BlushTint,
+            Offset(0f, mid - pill / 2),
+            androidx.compose.ui.geometry.Size(size.width, pill),
+            androidx.compose.ui.geometry.CornerRadius(pill / 2),
+        )
+        drawLine(Palette.FrameLine, Offset(usualX, mid - pill / 2), Offset(usualX, mid + pill / 2), 1.dp.toPx())
         if (above) {
-            drawCircle(Palette.Rose, 7.dp.toPx(), Offset(dotX, mid))
+            drawCircle(Palette.Rose, 8.dp.toPx(), Offset(dotX, mid))
         } else {
-            drawCircle(Palette.Paper, 7.dp.toPx(), Offset(dotX, mid))
-            drawCircle(Palette.Muted, 6.25.dp.toPx(), Offset(dotX, mid), style = Stroke(1.5.dp.toPx()))
+            drawCircle(Palette.Paper, 8.dp.toPx(), Offset(dotX, mid))
+            drawCircle(Palette.Muted, 7.dp.toPx(), Offset(dotX, mid), style = Stroke(2.dp.toPx()))
         }
     }
 }

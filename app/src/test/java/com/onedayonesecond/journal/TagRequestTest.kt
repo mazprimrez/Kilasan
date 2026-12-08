@@ -126,4 +126,17 @@ class TagRequestTest {
         assertEquals(listOf("Work", "Film photography"), set.topics)
         assertEquals(listOf(TagSet.Theme("Side projects", "fixing the app")), set.themes)
     }
+
+    @Test
+    fun `felt is read when it is one of the three, and left out otherwise`() {
+        val reply = JSONObject(
+            """{"tags":[{"entryId":7,"topics":[],"habits":[],"people":[],"felt":"tired"},
+            {"entryId":8,"topics":[],"habits":[],"people":[],"felt":null},
+            {"entryId":9,"topics":[],"habits":[],"people":[],"felt":"angry"}]}""",
+        )
+        val sets = TagRequest.parse(reply, setOf(7L, 8L, 9L), tracked)
+        assertEquals(com.onedayonesecond.data.Felt.TIRED, sets.getValue(7L).felt)
+        assertEquals(null, sets.getValue(8L).felt)
+        assertEquals(null, sets.getValue(9L).felt)
+    }
 }

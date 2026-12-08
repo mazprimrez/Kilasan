@@ -22,7 +22,7 @@ class TopicRepository(
     private val seeding = Mutex()
 
     sealed interface AddResult {
-        data class Added(val name: String) : AddResult
+        data class Added(val name: String, val id: Long = 0) : AddResult
         data class AlreadyTracked(val name: String) : AddResult
         data object Movement : AddResult
         data object Blank : AddResult
@@ -38,14 +38,21 @@ class TopicRepository(
         return dao.all().filterNot { it.archived }
     }
 
+    /** The topics the tagger may name: the tracked list without the automatic Went out and Saw people. */
+    suspend fun forTagger(): List<TrackedTopic> = tracked().filter { it.builtIn == null }
+
     suspend fun decisions(periodKey: String): List<TopicSuggestion> = dao.decisions(periodKey)
 
     /** Fills the list the first time, from the topics already tagged. */
     suspend fun ensureSeeded(today: LocalDate) = seeding.withLock {
-        if (dao.count() > 0) return@withLock
+        if (dao.count() > 0) {
+            ensureBuiltIns()
+            return@withLock
+        }
         val tags = PatternsCalculator.validDayTags(journal.allEntries(), journal.allTags())
         val at = now()
         dao.insertAll(TopicRules.seed(tags, today).mapIndexed { i, name -> TrackedTopic(name = name, createdAt = at + i) })
+        ensureBuiltIns()
         // The period under way is tagged again with the list; finished ones keep their tags.
         retagCurrent(today)
     }
@@ -55,19 +62,54 @@ class TopicRepository(
      * refused (they show under Your body). On success the current week and month are
      * tagged again in the background by the caller's tag run.
      */
-    suspend fun add(raw: String, today: LocalDate): AddResult {
+    suspend fun add(
+        raw: String,
+        today: LocalDate,
+        tickOnWords: Boolean = true,
+        tickOnPlace: Boolean = true,
+        place: Home? = null,
+    ): AddResult {
         val name = raw.trim().replace(Regex("\\s+"), " ").take(MAX_NAME)
         if (name.isEmpty()) return AddResult.Blank
         if (TopicRules.isMovement(name)) return AddResult.Movement
         ensureSeeded(today)
         val existing = dao.all().firstOrNull { it.name.equals(name, ignoreCase = true) }
-        when {
-            existing == null -> dao.insert(TrackedTopic(name = name, createdAt = now()))
-            existing.archived -> dao.setArchived(existing.id, false)
+        val id = when {
+            existing == null -> dao.insert(
+                TrackedTopic(
+                    name = name,
+                    createdAt = now(),
+                    tickOnWords = tickOnWords,
+                    tickOnPlace = tickOnPlace,
+                    placeLat = place?.lat,
+                    placeLng = place?.lng,
+                    placeRadiusM = place?.radiusM,
+                ),
+            )
+            existing.archived -> existing.id.also {
+                dao.setArchived(it, false)
+                dao.setTickOptions(it, tickOnWords, tickOnPlace)
+                if (place != null) dao.setPlace(it, place.lat, place.lng, place.radiusM)
+            }
             else -> return AddResult.AlreadyTracked(existing.name)
         }
         retagCurrent(today)
-        return AddResult.Added(existing?.name ?: name)
+        return AddResult.Added(existing?.name ?: name, id)
+    }
+
+    suspend fun setTickOptions(id: Long, words: Boolean, place: Boolean) = dao.setTickOptions(id, words, place)
+
+    suspend fun setPlace(id: Long, place: Home?) = dao.setPlace(id, place?.lat, place?.lng, place?.radiusM)
+
+    suspend fun clearPlaces() = dao.clearPlaces()
+
+    /** Went out and Saw people are on every list, once. Stopping one archives it like any topic. */
+    private suspend fun ensureBuiltIns() {
+        val all = dao.all()
+        val at = now()
+        BUILT_INS.forEachIndexed { i, (key, name) ->
+            if (all.none { it.builtIn == key }) dao.insert(TrackedTopic(name = name, createdAt = at + i, builtIn = key))
+        }
     }
 
     /** Stops tracking: entries and their old tags stay; the topic only leaves new tagging. */
@@ -108,5 +150,9 @@ class TopicRepository(
 
     private companion object {
         const val MAX_NAME = 40
+        val BUILT_INS = listOf(
+            TrackedTopic.BUILT_IN_WENT_OUT to "Went out",
+            TrackedTopic.BUILT_IN_SAW_PEOPLE to "Saw people",
+        )
     }
 }

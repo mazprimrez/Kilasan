@@ -40,14 +40,34 @@ class PlaceFinder(
             ContextCompat.checkSelfPermission(appContext, it) == PackageManager.PERMISSION_GRANTED
         }
 
+    /** Where an entry was made: its short name, and the point, which is only checked against places and then dropped. */
+    data class Here(val name: String?, val lat: Double, val lng: Double)
+
     /** Null when switched off, not allowed, not known within a few seconds, or not nameable. Never throws. */
-    suspend fun current(): String? {
+    suspend fun current(): String? = here()?.name
+
+    /** The name and the point together, or null as for [current]. Never throws. */
+    suspend fun here(): Here? {
         if (!hasPermission || !enabled()) return null
-        return try {
-            withTimeoutOrNull(TIMEOUT_MS) {
-                val location = fix() ?: return@withTimeoutOrNull null
-                withContext(Dispatchers.IO) { name(location) }
+        return point()?.let { location ->
+            val name = try {
+                withTimeoutOrNull(TIMEOUT_MS) { withContext(Dispatchers.IO) { name(location) } }
+            } catch (e: Exception) {
+                if (e is kotlinx.coroutines.CancellationException) throw e
+                null
             }
+            Here(name, location.latitude, location.longitude)
+        }
+    }
+
+    /**
+     * Just the point, for "I am home now" and "Pick the place": asked for by the user, so the
+     * place-names switch does not apply. Null without permission or a fix. Never throws.
+     */
+    suspend fun point(): Location? {
+        if (!hasPermission) return null
+        return try {
+            withTimeoutOrNull(TIMEOUT_MS) { fix() }
         } catch (e: SecurityException) {
             null // permission was taken away between the check and the call
         } catch (e: Exception) {

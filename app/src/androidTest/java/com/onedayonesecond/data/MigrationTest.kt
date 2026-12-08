@@ -97,7 +97,7 @@ class MigrationTest {
             execSQL("INSERT INTO clips (date, filePath, durationMs, createdAt) VALUES (20000, '/x.mp4', 1000, 1)")
             close()
         }
-        helper.runMigrationsAndValidate(FULL, 9, true, *AppDatabase.ALL_MIGRATIONS).close()
+        helper.runMigrationsAndValidate(FULL, 10, true, *AppDatabase.ALL_MIGRATIONS).close()
     }
 
     @Test
@@ -203,45 +203,56 @@ class MigrationTest {
     }
 
     @Test
-    fun healthConnectWinsOnItsOwnDaysAndHandMarksStayElsewhere() {
+    fun version10KeepsTopicsAndHandLoggedPeriodsAndDropsPeriodsFromHealthConnect() {
+        seedVersion4(SIGNALS10)
+        helper.runMigrationsAndValidate(
+            SIGNALS10, 9, true, AppDatabase.MIGRATION_4_5, AppDatabase.MIGRATION_5_6, AppDatabase.MIGRATION_6_7,
+            AppDatabase.MIGRATION_7_8, AppDatabase.MIGRATION_8_9,
+        ).use { db ->
+            db.execSQL("INSERT INTO tracked_topics (name, description, createdAt, archived) VALUES ('Work', NULL, 1, 0)")
+            db.execSQL("INSERT INTO period_days (date, flow, hcRecordId, source, updatedAt) VALUES (20400, NULL, NULL, 'kilasan', 1)")
+            db.execSQL("INSERT INTO period_days (date, flow, hcRecordId, source, updatedAt) VALUES (20401, NULL, 'x', 'health_connect', 1)")
+        }
+
+        // Validates tracked_topics, day_ticks, phone_days and emotion_days against 10.json.
+        val db = helper.runMigrationsAndValidate(SIGNALS10, 10, true, AppDatabase.MIGRATION_9_10)
+        db.query("SELECT name, tickOnWords, tickOnPlace, placeLat, builtIn FROM tracked_topics").use { c ->
+            assertEquals(1, c.count)
+            c.moveToFirst()
+            assertEquals("Work", c.getString(0))
+            assertEquals(1, c.getInt(1))
+            assertEquals(1, c.getInt(2))
+            assertTrue(c.isNull(3))
+            assertTrue(c.isNull(4))
+        }
+        db.query("SELECT date, source FROM period_days").use { c ->
+            assertEquals(1, c.count)
+            c.moveToFirst()
+            assertEquals("kilasan", c.getString(1))
+        }
+        for (table in listOf("day_ticks", "phone_days", "emotion_days")) {
+            db.query("SELECT COUNT(*) FROM $table").use { c ->
+                c.moveToFirst()
+                assertEquals(table, 0, c.getInt(0))
+            }
+        }
+        db.close()
+    }
+
+    @Test
+    fun healthConnectNeverTouchesPeriodDays() {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         val database = Room.inMemoryDatabaseBuilder(context, AppDatabase::class.java).build()
         val body = BodyRepository(database.bodyDao(), { block -> block() }, now = { 1L })
-        val markedOnly = LocalDate.of(2026, 11, 3)
-        val both = LocalDate.of(2026, 11, 4)
-        val fromHealthConnect = LocalDate.of(2026, 11, 5)
+        val marked = LocalDate.of(2026, 11, 3)
         try {
             runBlocking {
-                body.editPeriodDays(mapOf(markedOnly to PeriodFlow.HEAVY, both to null))
-                val replaced = body.replaceFromHealthConnect(
-                    from = markedOnly,
-                    to = fromHealthConnect,
-                    health = emptyList(),
-                    workouts = emptyList(),
-                    periods = mapOf(
-                        both to com.onedayonesecond.health.HcPeriodDay(PeriodFlow.LIGHT, "other-app"),
-                        fromHealthConnect to com.onedayonesecond.health.HcPeriodDay(null, "other-app"),
-                    ),
-                )
-                assertEquals(listOf(both), replaced)
+                body.editPeriodDays(mapOf(marked to PeriodFlow.HEAVY))
+                body.replaceFromHealthConnect(from = marked, to = marked.plusDays(2), health = emptyList(), workouts = emptyList())
                 val days = body.allPeriodDays().associateBy { it.date }
-                assertEquals(PeriodFlow.HEAVY, days.getValue(markedOnly).flow)
-                assertTrue(days.getValue(markedOnly).markedHere)
-                assertEquals(PeriodSource.HEALTH_CONNECT, days.getValue(both).source)
-                assertEquals(PeriodFlow.LIGHT, days.getValue(both).flow)
-
-                // Marking or unmarking here never changes a day another app wrote.
-                val edit = body.editPeriodDays(mapOf(fromHealthConnect to PeriodFlow.HEAVY), remove = setOf(both, markedOnly))
-                val after = body.allPeriodDays().associateBy { it.date }
-                assertNull(after.getValue(fromHealthConnect).flow)
-                assertEquals(PeriodSource.HEALTH_CONNECT, after.getValue(both).source)
-                assertTrue(markedOnly !in after)
-
-                body.undo(edit)
-                assertTrue(markedOnly in body.allPeriodDays().map { it.date })
-
-                assertEquals(listOf(markedOnly), body.deleteMarkedHere())
-                assertEquals(setOf(both, fromHealthConnect), body.allPeriodDays().map { it.date }.toSet())
+                assertEquals(PeriodFlow.HEAVY, days.getValue(marked).flow)
+                assertTrue(days.getValue(marked).markedHere)
+                assertEquals(listOf(marked), body.deleteMarkedHere())
             }
         } finally {
             database.close()
@@ -276,5 +287,6 @@ class MigrationTest {
         const val BODY = "migration-body"
         const val BODY8 = "migration-body-8"
         const val TOPICS9 = "migration-topics-9"
+        const val SIGNALS10 = "migration-signals-10"
     }
 }

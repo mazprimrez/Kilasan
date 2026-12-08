@@ -65,8 +65,6 @@ data class DayBody(
     /** The day's flow when it is a period day that counts; null flow is still a period day. */
     val isPeriodDay: Boolean = false,
     val flow: PeriodFlow? = null,
-    /** Health Connect has this day's cycle: the row can't be changed here. */
-    val readOnly: Boolean = false,
     val cycle: CycleDayInfo? = null,
     val healthLine: HealthLine.Line? = null,
     /** Every period day, for the Log period sheet. */
@@ -94,7 +92,6 @@ class DayViewModel(
             cycleOn = cycleOn,
             isPeriodDay = cycleOn && date in data.cycle.flows,
             flow = data.cycle.flows[date],
-            readOnly = CycleCalculator.healthConnectCovers(date, data.periodDays),
             cycle = if (cycleOn) CycleCalculator.infoFor(date, data.cycle, today) else null,
             healthLine = if (data.switches.healthLine) {
                 HealthLine.of(data.workouts[date].orEmpty(), data.health[date], date == today)
@@ -125,6 +122,19 @@ class DayViewModel(
         )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), DayUiState(date))
 
+    /** "What happened" on this day: every tracked topic, ticked or not. Empty for days still to come. */
+    val chips: StateFlow<List<com.onedayonesecond.data.DayChip>> =
+        (if (date.isAfter(today)) kotlinx.coroutines.flow.flowOf(emptyList()) else container.lifeSignals.observeDay(date))
+            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    fun toggleChip(chip: com.onedayonesecond.data.DayChip) {
+        container.appScope.launch { container.lifeSignals.toggle(date, chip.topic.id, chip.ticked) }
+    }
+
+    fun resetChips() {
+        container.appScope.launch { container.lifeSignals.resetDay(date) }
+    }
+
     private val _movedTo = MutableStateFlow<LocalDate?>(null)
 
     /** Set once the day's second has been moved, so the screen can follow it there. */
@@ -138,7 +148,6 @@ class DayViewModel(
     /** The period row: a tap marks or unmarks the day, with Undo in the message. */
     fun togglePeriod() {
         val body = state.value.body
-        if (body.readOnly) return
         container.periodMarks.toggle(date, on = !body.isPeriodDay, today = today)
     }
 

@@ -13,6 +13,7 @@ object Routes {
     const val ARG_KEY = "key"
     const val ARG_YEAR = "year"
     const val ARG_BOOK = "book"
+    const val ARG_TOPIC = "topic"
 
     // The four tabs.
     const val DAYS = "days"
@@ -26,6 +27,11 @@ object Routes {
     const val BACKUP = "settings/backup"
     const val RECAP_BACKFILL = "settings/recaps"
     const val TOPICS = "settings/topics"
+    const val PLACE_PATTERN = "settings/place/{$ARG_TOPIC}"
+
+    /** The place picker's targets: your home, the topic being added, or a tracked topic's id. */
+    const val PLACE_HOME = -1L
+    const val PLACE_NEW_TOPIC = 0L
     const val ABOUT = "about"
     const val ADD_BOOK = "books/add"
     const val BOOK_PATTERN = "book/{$ARG_BOOK}"
@@ -42,7 +48,6 @@ object Routes {
     const val PEN_PATTERN = "pen/{$ARG_DATE}"
     const val RECAP_PATTERN = "recap/{$ARG_KEY}"
     const val PIXELS_PATTERN = "pixels/{$ARG_YEAR}"
-    const val CYCLE = "cycle"
 
     /** No entry to edit: the write screen starts a new one. */
     const val NO_ENTRY = -1L
@@ -64,7 +69,15 @@ object Routes {
 
     fun recap(period: RecapPeriod) = "recap/${period.key}"
 
+    /** Where "Cycle day" leads: the month recap holding [date], or the month before while that one is still going. */
+    fun cycle(date: LocalDate, today: LocalDate = LocalDate.now()): String {
+        val month = RecapPeriod.monthOf(date)
+        return recap(if (month.end.isBefore(today)) month else month.previous())
+    }
+
     fun pixels(year: Int) = "pixels/$year"
+
+    fun place(topicId: Long) = "settings/place/$topicId"
 
     fun book(bookId: Long) = "book/$bookId"
 

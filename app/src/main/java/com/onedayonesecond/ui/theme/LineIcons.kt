@@ -130,6 +130,28 @@ object LineIcons {
         moveTo(4.5f, 19.5f); lineTo(5.5f, 15.5f); lineTo(16f, 5f); lineTo(19f, 8f); lineTo(8.5f, 18.5f); close()
         moveTo(13.5f, 7.5f); lineTo(16.5f, 10.5f)
     }
+    /** Phone use: a phone with its speaker slot. */
+    val Phone = icon("Phone") {
+        roundRect(7f, 2.5f, 17f, 21.5f, 2.5f)
+        moveTo(11f, 18.5f); lineTo(13f, 18.5f)
+    }
+
+    /** Home: a house outline. */
+    val Home = icon("Home") {
+        moveTo(4f, 10.5f); lineTo(12f, 4f); lineTo(20f, 10.5f)
+        moveTo(6.5f, 9f); lineTo(6.5f, 20f); lineTo(17.5f, 20f); lineTo(17.5f, 9f)
+        moveTo(10f, 20f); lineTo(10f, 14.5f); lineTo(14f, 14.5f); lineTo(14f, 20f)
+    }
+
+    /** Weather: a cloud with rain under it. */
+    val Rain = icon("Rain") {
+        moveTo(7f, 15f); arcTo(4f, 4f, 0f, false, true, 7.5f, 7.1f); arcTo(5f, 5f, 0f, false, true, 16.8f, 8f)
+        arcTo(3.5f, 3.5f, 0f, false, true, 17f, 15f); close()
+        moveTo(8.5f, 18f); lineTo(7.5f, 20.5f)
+        moveTo(12.5f, 18f); lineTo(11.5f, 20.5f)
+        moveTo(16.5f, 18f); lineTo(15.5f, 20.5f)
+    }
+
     val Mic = icon("Mic") {
         roundRect(9f, 3.5f, 15f, 14f, 3f)
         moveTo(5.5f, 11.5f); arcTo(6.5f, 6.5f, 0f, false, false, 18.5f, 11.5f)

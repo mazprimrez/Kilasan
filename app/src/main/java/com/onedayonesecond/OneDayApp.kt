@@ -33,6 +33,7 @@ class OneDayApp : Application() {
 
         JournalWork.scheduleRecaps(this)
         HealthWork.scheduleDaily(this)
+        com.onedayonesecond.work.SignalsWork.scheduleDaily(this)
         container.appScope.launch {
             // The daily reminder, at the time chosen in Settings, unless it is switched off there.
             if (container.journalPrefs.reminderEnabled.first()) {
