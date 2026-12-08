@@ -97,7 +97,7 @@ class MigrationTest {
             execSQL("INSERT INTO clips (date, filePath, durationMs, createdAt) VALUES (20000, '/x.mp4', 1000, 1)")
             close()
         }
-        helper.runMigrationsAndValidate(FULL, 9, true, *AppDatabase.ALL_MIGRATIONS).close()
+        helper.runMigrationsAndValidate(FULL, 10, true, *AppDatabase.ALL_MIGRATIONS).close()
     }
 
     @Test
@@ -203,6 +203,43 @@ class MigrationTest {
     }
 
     @Test
+    fun version10KeepsTopicsAndHandLoggedPeriodsAndDropsPeriodsFromHealthConnect() {
+        seedVersion4(SIGNALS10)
+        helper.runMigrationsAndValidate(
+            SIGNALS10, 9, true, AppDatabase.MIGRATION_4_5, AppDatabase.MIGRATION_5_6, AppDatabase.MIGRATION_6_7,
+            AppDatabase.MIGRATION_7_8, AppDatabase.MIGRATION_8_9,
+        ).use { db ->
+            db.execSQL("INSERT INTO tracked_topics (name, description, createdAt, archived) VALUES ('Work', NULL, 1, 0)")
+            db.execSQL("INSERT INTO period_days (date, flow, hcRecordId, source, updatedAt) VALUES (20400, NULL, NULL, 'kilasan', 1)")
+            db.execSQL("INSERT INTO period_days (date, flow, hcRecordId, source, updatedAt) VALUES (20401, NULL, 'x', 'health_connect', 1)")
+        }
+
+        // Validates tracked_topics, day_ticks, phone_days and emotion_days against 10.json.
+        val db = helper.runMigrationsAndValidate(SIGNALS10, 10, true, AppDatabase.MIGRATION_9_10)
+        db.query("SELECT name, tickOnWords, tickOnPlace, placeLat, builtIn FROM tracked_topics").use { c ->
+            assertEquals(1, c.count)
+            c.moveToFirst()
+            assertEquals("Work", c.getString(0))
+            assertEquals(1, c.getInt(1))
+            assertEquals(1, c.getInt(2))
+            assertTrue(c.isNull(3))
+            assertTrue(c.isNull(4))
+        }
+        db.query("SELECT date, source FROM period_days").use { c ->
+            assertEquals(1, c.count)
+            c.moveToFirst()
+            assertEquals("kilasan", c.getString(1))
+        }
+        for (table in listOf("day_ticks", "phone_days", "emotion_days")) {
+            db.query("SELECT COUNT(*) FROM $table").use { c ->
+                c.moveToFirst()
+                assertEquals(table, 0, c.getInt(0))
+            }
+        }
+        db.close()
+    }
+
+    @Test
     fun healthConnectNeverTouchesPeriodDays() {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         val database = Room.inMemoryDatabaseBuilder(context, AppDatabase::class.java).build()
@@ -250,5 +287,6 @@ class MigrationTest {
         const val BODY = "migration-body"
         const val BODY8 = "migration-body-8"
         const val TOPICS9 = "migration-topics-9"
+        const val SIGNALS10 = "migration-signals-10"
     }
 }

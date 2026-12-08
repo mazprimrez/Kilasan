@@ -95,7 +95,6 @@ import java.util.Locale
 fun RecapsScreen(
     onOpenRecap: (RecapPeriod) -> Unit,
     onOpenPixels: (Int) -> Unit,
-    onOpenCycle: () -> Unit,
     onSettings: () -> Unit,
     viewModel: RecapsViewModel = viewModel(factory = RecapsViewModel.Factory),
 ) {
@@ -120,7 +119,6 @@ fun RecapsScreen(
                 state = state,
                 onOpenRecap = onOpenRecap,
                 onOpenPixels = { onOpenPixels(year) },
-                onOpenCycle = onOpenCycle,
             )
         }
     }
@@ -174,7 +172,6 @@ private fun YearPage(
     state: RecapsUiState,
     onOpenRecap: (RecapPeriod) -> Unit,
     onOpenPixels: () -> Unit,
-    onOpenCycle: () -> Unit,
 ) {
     val today = state.today
     val yearPeriod = RecapPeriod.Year(year)
@@ -220,7 +217,7 @@ private fun YearPage(
                 Modifier
                     .fillMaxWidth()
                     .clip(Corners.Chip)
-                    .clickable(role = Role.Button, onClick = onOpenCycle)
+                    .clickable(role = Role.Button, onClick = { onOpenRecap(yearPeriod) })
                     .defaultMinSize(minHeight = 56.dp)
                     .padding(horizontal = 4.dp),
                 verticalAlignment = Alignment.CenterVertically,

@@ -134,7 +134,6 @@ fun RecapScreen(
     onOpenPixels: (Int) -> Unit,
     onWrite: (LocalDate) -> Unit,
     onOpenSettings: () -> Unit,
-    onOpenCycle: () -> Unit,
     onOpenTopics: () -> Unit = {},
     viewModel: RecapViewModel = viewModel(factory = RecapViewModel.Factory),
 ) {
@@ -145,7 +144,8 @@ fun RecapScreen(
     var menuOpen by remember { mutableStateOf(false) }
     var confirmingRewrite by remember { mutableStateOf(false) }
     val clips = remember(state.clips) { state.clips.values.sortedBy { it.date } }
-    val links = RecapLinks(onOpenRecap, onOpenDay, onOpenSettings, onOpenPixels, onOpenCycle, play = { playing = true }, topics = onOpenTopics)
+    val cycleMonth = RecapPeriod.monthOf(state.period.start).let { if (it.end.isBefore(state.today)) it else it.previous() }
+    val links = RecapLinks(onOpenRecap, onOpenDay, onOpenSettings, onOpenPixels, { onOpenRecap(cycleMonth) }, play = { playing = true }, topics = onOpenTopics)
 
     Column(Modifier.fillMaxSize()) {
         BackBar(onBack, backLabel = "Back to recaps", title = "Recap") {
@@ -366,18 +366,22 @@ internal fun PeriodSections(
             MonthMood(p, letter)
             MonthTopics(state, p, letter, links, onTrack, onNotNow)
             YourBody(state, letter, links)
+            YourCycle(state)
             People(state, p, letter, links)
             WhenYouWrite(p)
             PlacesAndWords(p)
+            WhatGoesWithYourMood(state)
         }
         is RecapPeriod.Year -> {
             YearMood(p, letter, links)
             YearTopics(p)
             YearMoodAndTopics(p, letter)
             YourBody(state, letter, links)
+            YourCycle(state)
             People(state, p, letter, links)
             WhenYouWrite(p)
             PlacesAndWords(p)
+            WhatGoesWithYourMood(state)
         }
     }
 }

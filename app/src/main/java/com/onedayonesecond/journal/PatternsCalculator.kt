@@ -176,6 +176,11 @@ class PatternsCalculator(private val zone: ZoneId = ZoneId.systemDefault()) {
         val moods: Map<LocalDate, Mood>,
         val places: Map<LocalDate, String>,
         val tags: List<EntryTag>,
+        /**
+         * Tracked topics and the days they are ticked on (words, place or a tap). A topic named
+         * here counts these days instead of its tags, so a chip turned off on the day page counts too.
+         */
+        val ticks: Map<String, Set<LocalDate>> = emptyMap(),
     )
 
     fun calculate(period: RecapPeriod, today: LocalDate, input: Input, includePeople: Boolean = true): Patterns? {
@@ -192,9 +197,12 @@ class PatternsCalculator(private val zone: ZoneId = ZoneId.systemDefault()) {
         fun counts(tags: List<DayTag>): List<TagCount> = countTags(tags, span, previous)
 
         // Habits that are not about moving count as topics; activities go to Moving.
+        val ticked = input.ticks.keys.map { it.lowercase() }.toSet()
         val topicLike = validTags.filter {
-            (it.kind == EntryTag.KIND_TOPIC || it.kind == EntryTag.KIND_HABIT) && !Activities.isActivity(it.value)
-        }.map { it.copy(kind = EntryTag.KIND_TOPIC) }
+            (it.kind == EntryTag.KIND_TOPIC || it.kind == EntryTag.KIND_HABIT) && !Activities.isActivity(it.value) &&
+                it.value.lowercase() !in ticked
+        }.map { it.copy(kind = EntryTag.KIND_TOPIC) } +
+            input.ticks.flatMap { (name, days) -> days.map { DayTag(it, EntryTag.KIND_TOPIC, name) } }
         val topics = counts(topicLike)
         val people = if (includePeople) counts(validTags.filter { it.kind == EntryTag.KIND_PERSON }) else emptyList()
         val activities = activitiesByDay(validTags.filter { it.date in span })

@@ -474,4 +474,18 @@ class PatternsCalculatorTest {
             p.sinceLast.map { it.text },
         )
     }
+
+    @Test
+    fun `a tracked topic counts its ticked days, not its tags`() {
+        val diary = Diary()
+        diary.entry(monday, "Gym.", topics = listOf("Gym"))
+        diary.entry(monday.plusDays(1), "Gym again.", topics = listOf("Gym"))
+        diary.entry(monday.plusDays(2), "Work.", topics = listOf("Work"))
+        diary.entry(monday.plusDays(3), "Work.", topics = listOf("Work"))
+        // The chip was turned off on Tuesday and on for Friday.
+        val input = diary.input().copy(ticks = mapOf("Gym" to setOf(monday, monday.plusDays(4))))
+        val p = calculator.calculate(week, monday.plusDays(7), input)!!
+        assertEquals(listOf(monday, monday.plusDays(4)), p.topics.single { it.name == "Gym" }.days)
+        assertEquals(2, p.topics.single { it.name == "Work" }.count)
+    }
 }

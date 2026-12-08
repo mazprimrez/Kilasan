@@ -99,6 +99,19 @@ data class RecapUiState(
     val workoutIcons: Boolean = false,
     /** A month's themes that came up on 3 or more days and aren't tracked yet: the suggestion card. */
     val suggestions: List<TopicRules.Suggestion> = emptyList(),
+    /** Around you, Your cycle and What goes with your mood. */
+    val signals: RecapSignals = RecapSignals(),
+)
+
+/** The life signals of a finished period, counted on the phone; each part empty when off or too thin. */
+data class RecapSignals(
+    val switches: com.onedayonesecond.data.SignalSwitches = com.onedayonesecond.data.SignalSwitches(),
+    /** The week's Around you cells; empty for a month or a year, or with "Show around-you rows" off. */
+    val aroundYou: Map<LocalDate, com.onedayonesecond.journal.AroundYouDay> = emptyMap(),
+    val cycle: com.onedayonesecond.journal.CycleRecap? = null,
+    val links: com.onedayonesecond.journal.MoodLinks? = null,
+    /** The year's complete cycles, for Cycles in pixels; empty under three. */
+    val cycleRows: List<com.onedayonesecond.journal.CycleRow> = emptyList(),
 )
 
 /** "Your body" and what it is compared with. */
@@ -226,7 +239,68 @@ class RecapViewModel(
         container.journalPrefs.name,
     ) { recap, writing, name -> Triple(recap, writing, name) }
 
-    val state: StateFlow<RecapUiState> = combine(
+    private val signalInputs = combine(
+        container.lifeSignals.observePhoneDays(period.start, period.end),
+        container.lifeSignals.observeEmotionDays(period.start, period.end),
+        container.lifeSignals.observeTickedDays(period.start, spanEnd),
+        container.lifeSignalsPrefs.switches,
+    ) { phone, felt, ticked, switches -> SignalInputs(phone, felt.associate { it.date to it.label }, ticked, switches) }
+
+    private data class SignalInputs(
+        val phone: List<com.onedayonesecond.data.PhoneDay>,
+        val felt: Map<LocalDate, com.onedayonesecond.data.Felt>,
+        val ticked: Map<com.onedayonesecond.data.TrackedTopic, Set<LocalDate>>,
+        val switches: com.onedayonesecond.data.SignalSwitches,
+    )
+
+    private val signals: Flow<RecapSignals> = combine(signalInputs, bodyInputs, days, writing) { inputs, (_, bodyData), days, writing ->
+        signalsOf(inputs, bodyData, days.moods, writing)
+    }.flowOn(Dispatchers.Default)
+
+    private fun signalsOf(
+        inputs: SignalInputs,
+        bodyData: BodyData,
+        moods: Map<LocalDate, Mood>,
+        writing: Map<LocalDate, List<String>>,
+    ): RecapSignals {
+        val switches = inputs.switches
+        if (inProgress) return RecapSignals(switches)
+        val span = dates(period.start, spanEnd)
+        val Recap = com.onedayonesecond.journal.LifeSignalsRecap
+        return when (period) {
+            is RecapPeriod.Week -> RecapSignals(
+                switches,
+                aroundYou = if (switches.aroundYouRows) Recap.aroundYou(span, inputs.phone, inputs.felt, switches) else emptyMap(),
+            )
+            else -> {
+                val year = period is RecapPeriod.Year
+                val cycleOn = bodyData.switches.cycleEnabled
+                val rows = if (year && cycleOn) {
+                    com.onedayonesecond.journal.CycleAnalyzer.analyze(bodyData.periodDays, today, moods, emptyMap(), emptyMap(), emptyMap())
+                        .rows.filter { !it.cycle.start.isBefore(period.start) && !it.cycle.start.isAfter(period.end) }
+                } else {
+                    emptyList()
+                }
+                val cycleShown = cycleOn && (!year || rows.size >= Recap.YEAR_MIN_CYCLES)
+                val ticked = inputs.ticked.filterValues { it.isNotEmpty() }.mapKeys { it.key.name }
+                RecapSignals(
+                    switches,
+                    cycle = if (cycleShown) {
+                        Recap.cycle(span, bodyData.cycleInfo(span, today), moods, bodyData.moved(span, writing).keys)
+                    } else {
+                        null
+                    },
+                    links = Recap.moodLinks(
+                        span, moods, ticked, inputs.phone, inputs.felt, switches,
+                        if (year) com.onedayonesecond.journal.MoodSignals.YEAR_MIN_SIDE else com.onedayonesecond.journal.MoodSignals.MONTH_MIN_SIDE,
+                    ),
+                    cycleRows = if (cycleShown && year) rows else emptyList(),
+                )
+            }
+        }
+    }
+
+    private val baseState: Flow<RecapUiState> = combine(
         days,
         letterState,
         container.observePatterns(period, today),
@@ -277,7 +351,10 @@ class RecapViewModel(
             today = today,
             suggestions = suggestions,
         )
-    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), RecapUiState(period))
+    }
+
+    val state: StateFlow<RecapUiState> = combine(baseState, signals) { base, signals -> base.copy(signals = signals) }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), RecapUiState(period))
 
     init {
         if (inProgress) container.appScope.launch { container.summarySoFar.refreshIfDue(period, today) }

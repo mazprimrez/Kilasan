@@ -66,7 +66,6 @@ internal fun YourBody(state: RecapUiState, letter: RecapLetter?, links: RecapLin
     PatternSection(section) {
         BodyWords.coverage(state.period, s, body.cycleFrom)?.let { Text(it, style = AppType.Meta, color = Palette.Muted) }
         LongerBody(state.period, s, state.moods, letter)
-        if (s.hasCycle) LinkRow("See your cycle and mood", links.cycle, Modifier.padding(top = 8.dp))
     }
 }
 
@@ -160,21 +159,6 @@ private fun LongerBody(period: RecapPeriod, s: BodySummary, moods: Map<LocalDate
         Sentence(BodyWords.kcal(s))
     }
 
-    if (s.hasCycle && usual != null) {
-        SubHeading("Your cycle")
-        val rows = s.phases.map { phase ->
-            val cycleDays = s.cycle.filter { phase.row.holds(it.value) && it.value.countable }.values.map { it.cycleDay }
-            val detail = when {
-                year || cycleDays.isEmpty() -> null
-                cycleDays.min() == cycleDays.max() -> "day ${cycleDays.min()}"
-                else -> "days ${cycleDays.min()}–${cycleDays.max()}"
-            }
-            TrackRow(phase.row.label, phase.moodDays, phase.average, detail = detail)
-        }
-        MoodTrack(rows, usual)
-        Sentence(BodyWords.cycle(s))
-        Text(BodyWords.CYCLE_FOOTNOTE, style = AppType.Small, color = Palette.Muted, modifier = Modifier.padding(top = 8.dp))
-    }
 }
 
 /** "Days you moved" / "Other days": every day of the group counts; the mood rests on the ones with a mood. No summary. */

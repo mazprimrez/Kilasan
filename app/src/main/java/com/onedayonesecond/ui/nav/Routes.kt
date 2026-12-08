@@ -48,7 +48,6 @@ object Routes {
     const val PEN_PATTERN = "pen/{$ARG_DATE}"
     const val RECAP_PATTERN = "recap/{$ARG_KEY}"
     const val PIXELS_PATTERN = "pixels/{$ARG_YEAR}"
-    const val CYCLE = "cycle"
 
     /** No entry to edit: the write screen starts a new one. */
     const val NO_ENTRY = -1L
@@ -69,6 +68,12 @@ object Routes {
     fun pen(date: LocalDate) = "pen/${date.toEpochDay()}"
 
     fun recap(period: RecapPeriod) = "recap/${period.key}"
+
+    /** Where "Cycle day" leads: the month recap holding [date], or the month before while that one is still going. */
+    fun cycle(date: LocalDate, today: LocalDate = LocalDate.now()): String {
+        val month = RecapPeriod.monthOf(date)
+        return recap(if (month.end.isBefore(today)) month else month.previous())
+    }
 
     fun pixels(year: Int) = "pixels/$year"
 
