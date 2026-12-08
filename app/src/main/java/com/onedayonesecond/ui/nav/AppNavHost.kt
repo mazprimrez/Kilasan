@@ -301,7 +301,15 @@ private fun androidx.navigation.NavGraphBuilder.destinations(
     }
 
     screen(Routes.TOPICS, padding) {
-        TopicsScreen(onBack = { nav.popBackStack() })
+        TopicsScreen(
+            onBack = { nav.popBackStack() },
+            onSetHome = { nav.navigate(Routes.place(Routes.PLACE_HOME)) },
+            onPickPlace = { nav.navigate(Routes.place(it)) },
+        )
+    }
+
+    screen(Routes.PLACE_PATTERN, padding, listOf(navArgument(Routes.ARG_TOPIC) { type = NavType.LongType })) {
+        com.onedayonesecond.ui.settings.PlaceScreen(onBack = { nav.popBackStack() })
     }
 
     screen(Routes.REEL_TEXT, padding) {
@@ -335,6 +343,7 @@ private fun androidx.navigation.NavGraphBuilder.destinations(
             onMoved = ::showDay,
             onOpenBook = { nav.navigate(Routes.book(it)) },
             onOpenCycle = { nav.navigate(Routes.CYCLE) },
+            onOpenTopics = { nav.navigate(Routes.TOPICS) },
         )
     }
 

@@ -405,6 +405,8 @@ fun Chip(
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
     textStyle: TextStyle = AppType.Label,
+    /** The Day chips: an unticked chip reads quieter (muted, regular), and the tick is rose. */
+    quietWhenOff: Boolean = false,
 ) {
     Row(
         modifier = modifier
@@ -419,10 +421,15 @@ fun Chip(
     ) {
         // Selection is the tick as well as the fill, so it does not rest on colour alone.
         if (selected) {
-            Icon(LineIcons.Check, contentDescription = null, tint = Palette.Ink, modifier = Modifier.size(18.dp))
+            Icon(LineIcons.Check, contentDescription = null, tint = if (quietWhenOff) Palette.Rose else Palette.Ink, modifier = Modifier.size(18.dp))
             Spacer(Modifier.width(8.dp))
         }
-        Text(text, style = textStyle, color = if (enabled) Palette.Ink else Palette.Muted)
+        val quiet = quietWhenOff && !selected
+        Text(
+            text,
+            style = if (quiet) AppType.Meta else textStyle,
+            color = if (enabled && !quiet) Palette.Ink else Palette.Muted,
+        )
     }
 }
 
@@ -687,6 +694,7 @@ fun AppSheet(
     title: String? = null,
     meta: String? = null,
     showClose: Boolean = false,
+    scrimColor: Color = Palette.Scrim,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     ModalBottomSheet(
@@ -695,7 +703,7 @@ fun AppSheet(
         containerColor = Palette.Paper,
         contentColor = Palette.Ink,
         tonalElevation = 0.dp,
-        scrimColor = Palette.Scrim,
+        scrimColor = scrimColor,
         shape = Corners.Sheet,
         dragHandle = {
             Box(

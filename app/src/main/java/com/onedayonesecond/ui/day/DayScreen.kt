@@ -176,9 +176,12 @@ fun DayScreen(
     onMoved: (LocalDate) -> Unit,
     onOpenBook: (Long) -> Unit,
     onOpenCycle: () -> Unit,
+    onOpenTopics: () -> Unit,
     viewModel: DayViewModel = viewModel(factory = DayViewModel.Factory),
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
+    val chips by viewModel.chips.collectAsStateWithLifecycle()
+    var editingChips by remember { mutableStateOf(false) }
     val movedTo by viewModel.movedTo.collectAsStateWithLifecycle()
     val date = state.date
 
@@ -226,6 +229,9 @@ fun DayScreen(
                         onLogPeriod = if (!date.isAfter(LocalDate.now())) ({ loggingPeriod = true }) else null,
                         modifier = Modifier.padding(horizontal = ScreenPadding).padding(bottom = 12.dp),
                     )
+                    if (chips.isNotEmpty()) {
+                        WhatHappenedChips(chips, viewModel::toggleChip, { editingChips = true }, Modifier.padding(bottom = 16.dp))
+                    }
                 }
 
                 if (state.loaded && state.clip == null) {
@@ -425,6 +431,19 @@ fun DayScreen(
                 onDismiss = { moving = false },
             )
         }
+    }
+
+    if (editingChips) {
+        WhatHappenedSheet(
+            chips = chips,
+            onToggle = viewModel::toggleChip,
+            onEditTopics = {
+                editingChips = false
+                onOpenTopics()
+            },
+            onReset = viewModel::resetChips,
+            onDismiss = { editingChips = false },
+        )
     }
 
     if (loggingPeriod) {
@@ -640,9 +659,7 @@ private fun PeriodRow(body: DayBody, onToggle: () -> Unit, onLog: () -> Unit) {
         else -> "Mark period"
     }
     val description = when {
-        on && body.readOnly -> "Period day${body.flow?.let { ", ${it.label} flow" }.orEmpty()}, from Health Connect"
         on -> "Period day${body.flow?.let { ", ${it.label} flow" }.orEmpty()}. Change"
-        body.readOnly -> "Not a period day, from Health Connect"
         else -> "Period: not marked. Mark this day as a period day"
     }
     Row(
@@ -650,7 +667,6 @@ private fun PeriodRow(body: DayBody, onToggle: () -> Unit, onLog: () -> Unit) {
             .offset(x = (-8).dp)
             .clip(Corners.Card)
             .combinedClickable(
-                enabled = !body.readOnly,
                 role = Role.Button,
                 onClickLabel = if (on) "Unmark" else "Mark",
                 onLongClickLabel = "Log period",

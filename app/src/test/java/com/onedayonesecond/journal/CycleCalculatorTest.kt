@@ -93,15 +93,12 @@ class CycleCalculatorTest {
     }
 
     @Test
-    fun `a hand mark near a Health Connect period is ignored, and one far away counts`() {
-        val hc = days(d(11, 1), 4)
+    fun `every logged day counts`() {
+        val first = days(d(11, 1), 4, PeriodSource.KILASAN)
         val near = days(d(11, 7), 1, PeriodSource.KILASAN)
-        val far = days(d(11, 20), 1, PeriodSource.KILASAN)
-        val flows = CycleCalculator.effective(hc + near + far)
-        assertTrue(d(11, 7) !in flows)
-        assertTrue(d(11, 20) in flows)
-        assertTrue(CycleCalculator.healthConnectCovers(d(11, 8), hc))
-        assertFalse(CycleCalculator.healthConnectCovers(d(11, 20), hc))
+        val flows = CycleCalculator.effective(first + near)
+        assertTrue(d(11, 7) in flows)
+        assertEquals(5, flows.size)
     }
 
     @Test
